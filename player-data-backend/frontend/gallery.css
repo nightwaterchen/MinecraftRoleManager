@@ -1,0 +1,73 @@
+/* Keep the picker neutral. Only character assets come from installed clients. */
+#gallery {
+  isolation: isolate; position: relative; overflow: hidden; width: 834px; height: 708px;
+  border: 3px solid #0d1016; background: #555;
+  font: 16px/1.4 "Microsoft YaHei UI", sans-serif; color: white; user-select: none;
+}
+#gallery, #gallery * { box-sizing: border-box; }
+#gallery header { display: flex; justify-content: space-between; align-items: center; padding: 22px 25px; }
+#gallery .gallery-actions { display: flex; gap: 8px; }
+#gallery h1 {
+  position: absolute; left: 0; width: 100%; margin: 0; pointer-events: none;
+  text-align: center; font-size: 24px; letter-spacing: 3px; text-shadow: 3px 3px #151920;
+}
+#gallery button {
+  cursor: pointer; min-height: 42px; border: 3px solid #090c10; padding: 0 18px;
+  background: #c6c8cc; color: #202228; font: bold 16px "Microsoft YaHei UI", sans-serif;
+  box-shadow: inset 3px 3px #fff, inset -3px -3px #66686b;
+}
+#gallery button:not(:disabled):hover { background: #e1e6eb; }
+#gallery button:not(:disabled):active { box-shadow: inset 3px 3px #66686b, inset -3px -3px #fff; }
+#gallery button:disabled { color: #5e6166; background: #a2a3a6; cursor: default; }
+#gallery :focus-visible { outline: 3px solid #ffe634; outline-offset: 3px; }
+#gallery[aria-busy] { cursor: progress; }
+#gallery[aria-busy] button { pointer-events: none; }
+#gallery-stage { position: absolute; inset: 100px 0 auto; height: 365px; }
+#gallery-people { position: absolute; inset: 0; }
+#gallery .figure {
+  position: absolute; left: calc(50% - 100px); bottom: 0; width: 200px; height: 370px;
+  padding: 0; border: 0; transform-origin: center bottom; background: transparent !important;
+  box-shadow: none !important; transition: transform 240ms cubic-bezier(.22,.83,.31,1), opacity 200ms;
+}
+#gallery .figure[data-pos="0"] { z-index: 3; }
+#gallery .figure[data-pos="-1"] { transform: translate(-256px,-22px) scale(.61); z-index: 2; }
+#gallery .figure[data-pos="1"] { transform: translate(256px,-22px) scale(.61); z-index: 2; }
+#gallery .figure[data-pos="-2"] { transform: translate(-363px,-44px) scale(.45); opacity: .74; }
+#gallery .figure[data-pos="2"] { transform: translate(363px,-44px) scale(.45); opacity: .74; }
+#gallery .figure::before {
+  content: ""; position: absolute; left: 9%; bottom: 0; width: 82%; height: 5%;
+  background: #09101775; border-radius: 50%; z-index: -1;
+}
+#gallery .figure canvas { width: 256px; height: 370px; margin-left: -28px; image-rendering: pixelated; pointer-events: none; }
+#gallery .figure span {
+  display: block; overflow-wrap: anywhere; color: white; padding: 14px 10px;
+  background: #0c1725b8; font-size: 20px; text-shadow: 2px 2px #111;
+}
+#gallery .figure:hover { opacity: 1; }
+#gallery .figure:hover::before, #gallery .figure:focus-visible::before { background: #ffe99782; }
+#gallery-prev, #gallery-next { position: absolute; top: 167px; width: 48px; height: 53px; padding: 0 !important; z-index: 4; }
+#gallery-prev { left: 228px; }
+#gallery-next { right: 228px; }
+#gallery-prev::after, #gallery-next::after {
+  content: ""; position: absolute; left: 15px; top: 12px; width: 4px; height: 4px;
+  background: currentColor; box-shadow: -4px 4px, -8px 8px, -8px 12px, -4px 16px, 0 20px;
+}
+#gallery-prev::after { left: 23px; }
+#gallery-next::after { left: 15px; transform: scaleX(-1); }
+#gallery-info {
+  position: absolute; left: 50%; width: 390px; transform: translateX(-50%);
+  bottom: 67px; text-align: center; padding-top: 12px; background: #090c10f2;
+}
+#gallery-name, #gallery-source { display: block; margin: 0 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#gallery-name { font-size: 21px; letter-spacing: 1px; }
+#gallery-source { color: #ced7dc; font-size: 14px; margin: 5px 10px 14px; }
+#gallery-bag { width: 100%; height: 55px; font-size: 19px !important; letter-spacing: 2px; }
+#gallery-save { display: flex; gap: 4px; height: 55px; }
+#gallery-input { flex: 1; min-width: 0; padding: 0 12px; background: #242931; border: 3px solid #07090b; color: white; font: inherit; }
+#gallery-input::placeholder { color: #ccc; }
+#gallery-position, #gallery-status { position: absolute; bottom: 16px; width: 100%; text-align: center; }
+#gallery-position { font-weight: bold; letter-spacing: 4px; text-shadow: 2px 2px #111; }
+#gallery-status { padding: 6px 14px; background: #0b1426f5; overflow-wrap: anywhere; max-height: 120px; overflow: auto; user-select: text; }
+#gallery-status.error { color: #ffbfb2; }
+#gallery.empty #gallery-info { bottom: 300px; }
+@media (prefers-reduced-motion: reduce) { #gallery .figure { transition: none; } }

@@ -1,0 +1,27 @@
+# gradle
+build/
+.gradle/
+
+# run folders (client, server, gametest, data)
+run*/
+
+# eclipse
+bin/
+*.launch
+.settings/
+.metadata/
+.classpath
+.project
+eclipse/
+
+# idea / vscode
+out/
+*.ipr
+*.iws
+*.iml
+.idea/
+.vscode/
+
+# Files from Forge MDK
+forge*changelog.txt
+mcmodsrepo/

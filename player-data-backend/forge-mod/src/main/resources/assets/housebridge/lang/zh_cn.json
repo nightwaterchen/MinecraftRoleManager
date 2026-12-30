@@ -1,0 +1,10 @@
+{
+  "item.housebridge.selector": "房屋选区工具",
+  "item.housebridge.deployer": "房屋胶囊",
+  "item.housebridge.deployer.named": "房屋胶囊 · %s",
+  "item.housebridge.deployer.expanded": "房屋胶囊 · %s（已展开 · %s %s %s）",
+  "tooltip.housebridge.selector": "右键方块依次选两个角；潜行右键打开菜单",
+  "tooltip.housebridge.deployer": "右键方块表面展开房屋；胶囊不消耗",
+  "tooltip.housebridge.expanded": "已展开 · %s（%s）；潜行右键收回",
+  "tooltip.housebridge.size": "尺寸 %s×%s×%s"
+}

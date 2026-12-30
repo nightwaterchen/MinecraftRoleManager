@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <AssemblyName>PlayerData.Desktop</AssemblyName>
+    <RootNamespace>PlayerData.Desktop</RootNamespace>
+    <Product>MC 跨存档角色管理器</Product>
+    <Description>MC 跨存档角色管理器</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4191.47" />
+    <ProjectReference Include="..\PlayerData.Core\PlayerData.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\..\frontend\**\*" LinkBase="frontend" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Update="..\..\frontend\app-mock.js" CopyToPublishDirectory="Never" />
+  </ItemGroup>
+  <!-- The WebView2 package always references its WPF control, whose WindowsBase 5.0 clashes with a WinForms-only app (MSB3277). -->
+  <Target Name="DropUnusedWebView2Wpf" BeforeTargets="ResolveAssemblyReferences">
+    <ItemGroup>
+      <Reference Remove="@(Reference)" Condition="'%(Filename)' == 'Microsoft.Web.WebView2.Wpf'" />
+    </ItemGroup>
+  </Target>
+</Project>

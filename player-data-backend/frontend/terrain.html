@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>地形图纸</title>
+<link rel="stylesheet" href="terrain.css">
+</head>
+<body>
+<main class="tv-stage">
+  <section class="tv-window" id="terrain-view" aria-label="地形图纸">
+    <canvas class="tv-chrome" width="278" height="236" aria-hidden="true"></canvas>
+    <canvas class="tv-terrain" aria-hidden="true"></canvas>
+    <canvas class="tv-text" aria-hidden="true"></canvas>
+    <button type="button" class="tv-btn" data-act="rotate" style="left:18px;top:66px" title="旋转（每次 90°）" aria-label="旋转"></button>
+    <button type="button" class="tv-btn" data-act="slice" style="left:18px;top:126px" title="切层（用右侧滑块按高度剖开）" aria-label="切层" aria-pressed="false"></button>
+    <button type="button" class="tv-btn" data-act="mark" style="left:18px;top:186px" title="标出容器" aria-label="标出容器" aria-pressed="true"></button>
+    <div class="tv-slider" role="slider" tabindex="0" aria-label="切层高度" aria-orientation="vertical" aria-valuetext="未切层"></div>
+    <button type="button" class="tv-btn" data-act="confirm" style="left:732px;top:645px" title="确定选区" aria-label="确定选区"></button>
+    <p class="tv-sr" aria-live="polite"></p>
+  </section>
+</main>
+<script src="terrain-palette.js"></script>
+<script src="terrain-light.js"></script>
+<script src="terrain-data.js"></script>
+<script src="terrain.js"></script>
+</body>
+</html>

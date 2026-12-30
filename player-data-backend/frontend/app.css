@@ -1,0 +1,138 @@
+/* World picker in the same Create schematic-table style as the terrain window, at GUI scale 3 (1 GUI pixel = 3 CSS px). */
+[hidden] { display: none !important; }
+.mc-window {
+  position: relative;
+  width: 810px;
+  height: 708px;
+  box-sizing: border-box;
+  border: 3px solid #000;
+  margin-right: 24px;            /* room for the footer tab, so the picker lines up with the 834px terrain window */
+  user-select: none;
+  -webkit-user-select: none;
+}
+.mc-window canvas { display: block; image-rendering: pixelated; }
+.mc-title, .mc-foot {
+  position: absolute;
+  left: 0; right: 0;
+  background: #c6c6c6;
+  box-shadow: inset 3px 3px 0 #fff, inset -3px -3px 0 #555;
+}
+.mc-title { top: 0; height: 39px; border-bottom: 3px solid #000; display: flex; align-items: center; justify-content: space-between; padding: 0 12px; box-sizing: border-box; }
+.mc-foot { bottom: 0; height: 75px; border-top: 3px solid #000; display: flex; align-items: center; gap: 15px; padding: 0 18px 0 30px; box-sizing: border-box; }
+/* the footer's arrow tab, as on Create's schematic table */
+.mc-foot::after {
+  content: ""; position: absolute; right: -24px; top: 18px;
+  border-style: solid; border-width: 18px 0 18px 21px; border-color: transparent transparent transparent #000;
+}
+.mc-foot::before {
+  content: ""; position: absolute; right: -18px; top: 24px; z-index: 1;
+  border-style: solid; border-width: 12px 0 12px 15px; border-color: transparent transparent transparent #c6c6c6;
+}
+.mc-body {
+  position: absolute; left: 0; right: 0; top: 42px; bottom: 78px;
+  background: repeating-conic-gradient(#828fbc 0% 25%, #6475ad 0% 50%) 0 0 / 6px 6px;
+}
+.mc-list { list-style: none; margin: 0; padding: 24px 30px 24px 36px; height: 100%; box-sizing: border-box; overflow-y: auto; }
+.mc-list::-webkit-scrollbar { width: 15px; }
+.mc-list::-webkit-scrollbar-track { background: #52608e; }
+.mc-list::-webkit-scrollbar-thumb { background: #c6c6c6; border: 3px solid #000; box-shadow: inset 3px 3px 0 #fff, inset -3px -3px 0 #555; }
+.mc-row {
+  position: relative; display: flex; align-items: center; gap: 12px;
+  height: 45px; margin-bottom: 12px; padding: 0 12px; box-sizing: border-box;
+  background: #8b8b8b;
+  border-top: 3px solid #373737; border-left: 3px solid #373737; border-bottom: 3px solid #fff; border-right: 3px solid #fff;
+  cursor: pointer;
+}
+.mc-row::before { /* Create's notch on the left of a slot */
+  content: ""; position: absolute; left: -12px; top: 9px;
+  border-style: solid; border-width: 9px 9px 9px 0; border-color: transparent #8b8b8b transparent transparent;
+}
+.mc-row:hover, .mc-row:focus-visible { background: #9c9c9c; outline: none; }
+.mc-row:hover::before, .mc-row:focus-visible::before { border-right-color: #9c9c9c; }
+.mc-row[aria-busy="true"] { box-shadow: 0 0 0 3px #ffe634; }
+.mc-row .mc-chip { flex: none; width: 30px; height: 30px; background: #747474; box-shadow: inset 3px 3px 0 #aaa, inset -3px -3px 0 #3a3a3a; display: grid; place-items: center; }
+.mc-row .mc-label { flex: 1; min-width: 0; overflow: hidden; }
+.mc-row .mc-side { flex: none; }
+.mc-message { position: absolute; left: 0; right: 0; top: 45%; margin: 0; display: flex; justify-content: center; pointer-events: none; }
+.mc-slot {
+  display: flex; align-items: center; height: 39px; padding: 0 12px; box-sizing: border-box; flex: 1; min-width: 0; overflow: hidden;
+  background: #8b8b8b; border-top: 3px solid #373737; border-left: 3px solid #373737; border-bottom: 3px solid #fff; border-right: 3px solid #fff;
+}
+.mc-iconbtn {
+  flex: none; width: 48px; height: 48px; padding: 0; cursor: pointer;
+  background: #747474; border: 3px solid #000; box-shadow: inset 3px 3px 0 #aaa, inset -3px -3px 0 #3a3a3a;
+  display: grid; place-items: center;
+}
+.mc-iconbtn:hover { background: #848484; }
+.mc-iconbtn:active { box-shadow: inset -3px -3px 0 #aaa, inset 3px 3px 0 #3a3a3a; }
+.mc-iconbtn:focus-visible { outline: 3px solid #ffe634; outline-offset: 3px; }
+.mc-iconbtn[aria-disabled="true"] { cursor: default; opacity: .6; }
+
+/* Three-dimensional blueprint, with the same workbench and controls as the inventory. */
+#overview { font: 17px/1.45 "Microsoft YaHei UI", sans-serif; color: #262a36; font-variant-numeric: tabular-nums; }
+#overview .mc-title { gap: 12px; }
+#map-title, #map-back { flex: none; }
+#overview .mc-body { display: flex; align-items: center; justify-content: space-between; padding: 18px; gap: 15px; }
+.map-view { position: relative; outline: 3px solid #2d395d; flex: 1; min-width: 0; height: calc(100% - 12px); }
+#map-scene { width: 100%; height: 100%; touch-action: none; cursor: grab; }
+#map-scene:focus-visible { outline: 3px solid #ffe634; }
+#map-tip, #map-state { position: absolute; pointer-events: none; padding: 5px 10px; color: white; background: #101723de; max-width: 490px; overflow-wrap: anywhere; }
+#map-tip { bottom: 8px; left: 8px; font-size: 14px; }
+#map-state { top: 8px; left: 8px; }
+#map-state.error { background: #521918ef; }
+#overview[aria-busy] .mc-body, #overview[aria-busy] .mc-foot { pointer-events: none; }
+#overview[aria-busy] { cursor: progress; }
+#overview .rm-panel { --map-gap: clamp(5px, 3vh - 19px, 12px); flex: none; width: clamp(232px, 19vw, 270px); height: calc(100% - 12px); box-sizing: border-box; padding: 12px; overflow-y: auto; }
+#overview .rm-panel strong { font-size: 18px; }
+#overview .rm-row { gap: 6px; margin-top: var(--map-gap); }
+#map-scale { min-width: 68px; text-align: center; font-size: 16px; }
+#overview .rm-panel button { padding: 2px 6px; font-size: 16px; height: 40px; }
+#overview label, .map-axis { display: flex; align-items: center; gap: 5px; font-size: 16px; margin: var(--map-gap) 0; }
+#overview .map-axis > span { width: 12px; }
+.map-axis input { flex: 1; min-width: 0; font: 16px/34px Consolas, monospace; text-align: center; background: #20232a; color: white; box-shadow: inset 2px 2px #111, 2px 2px white; width: 70px; border: 0; padding: 0; }
+.map-axis input::-webkit-inner-spin-button { appearance: none; }
+.map-axis input:focus-visible { outline: 2px solid #ffe634; }
+#overview hr { margin: calc(var(--map-gap) + 5px) 0 calc(var(--map-gap) + 2px); border: 0; border-top: 2px solid #838484; border-bottom: 2px solid white; }
+#overview p { font-size: 15px; margin: 7px 0; }
+#overview input { color-scheme: light; accent-color: #43672c; }
+#overview input[type=checkbox] { width: 18px; height: 18px; }
+#overview .map-slice { font-size: 15px; }
+#map-cut { margin: 0; min-width: 0; flex: 1; }
+#map-height { font: 15px Consolas, monospace; min-width: 4ch; text-align: right; }
+#map-feet { min-width: 64px; text-align: center; }
+#overview #map-note { margin: 0; font-size: 14px; color: #474855; }
+#overview .rm-panel #map-state { position: static; padding: 0; font-size: 14px; color: #383d50; background: none; }
+#overview .rm-panel #map-state.error { color: #821c11; }
+#map-foundation p { margin: 8px 0; }
+#overview #map-bag-label { margin: 8px 0; }
+#overview .mc-foot { padding: 0 18px; }
+#overview .mc-foot button { height: 46px; }
+#map-hint { flex: 1; font-size: 16px; }
+#overview #map-note.error { color: #821c11; }
+#map-detail { color: #383d50; }
+#map-tool-list:popover-open {
+  position: fixed; inset: auto 0 0 auto; margin: 0; display: grid; gap: 6px; border: 3px solid #171924;
+  padding: 10px; background: #c6c6c6; box-shadow: inset 3px 3px white, inset -3px -3px #555;
+}
+#map-grips, #map-brush { position: absolute; pointer-events: none; }
+#map-grips { inset: 0; overflow: hidden; }
+#map-grips button {
+  position: absolute; pointer-events: auto; touch-action: none; transform: translate(-50%,-50%); cursor: grab;
+  padding: 4px 9px; color: #173950; background: #cef4fc; border: 2px solid #1b445d; white-space: nowrap;
+  font: bold 14px "Microsoft YaHei", sans-serif; box-shadow: inset 2px 2px #fff, inset -2px -2px #76b5c8;
+}
+#map-grips button:is(:hover,:active,:focus-visible) { color: #102334; background: #fff; outline: 2px solid #61dafb; }
+#map-grips button:active { cursor: grabbing; }
+#map-brush { border: 2px solid #99edff; background: #65baff33; box-shadow: 0 0 0 1px #143144; box-sizing: border-box; }
+#map-brush.remove { border-color: #ffb394; background: #ca4a3038; }
+#map-totals { white-space: pre-line; }
+#map-hint { min-width: 0; }
+#overview .mc-foot > button { flex: none; }
+@media (max-height: 800px) {
+  #overview .rm-panel { padding: 9px; }
+  #overview .rm-panel button { height: 35px; }
+  #overview .rm-panel p { margin: 4px 0; }
+  #overview .map-axis input { line-height: 30px; }
+  #overview hr { margin: 7px 0; }
+  #overview #map-bag-label { margin: 4px 0; }
+}

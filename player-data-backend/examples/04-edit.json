@@ -1,0 +1,8 @@
+{
+  "command": "edit",
+  "package": "D:/角色包/原角色.mcplayer",
+  "output": "D:/角色包/修改角色.mcplayer",
+  "edits": [
+    {"op":"set", "path":["Inventory","0","Count"], "snbt":"16b"}
+  ]
+}

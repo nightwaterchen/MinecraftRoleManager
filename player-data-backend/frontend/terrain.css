@@ -1,0 +1,57 @@
+/* 地形图纸 window. All chrome is drawn by terrain.js; this file only places the layers. */
+:root { color-scheme: dark; }
+html, body { margin: 0; min-height: 100%; background: #23262f; }
+body { display: flex; min-height: 100vh; }
+.tv-stage { margin: auto; padding: 20px; }
+
+/* 834×708 = the 278×236 GUI-pixel window at scale 3 (270 wide + the footer's arrow tab). */
+.tv-window {
+  position: relative;
+  width: 834px;
+  height: 708px;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+.tv-window canvas {
+  position: absolute;
+  display: block;
+  image-rendering: crisp-edges;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+.tv-chrome, .tv-text { left: 0; top: 0; width: 834px; height: 708px; }
+.tv-terrain { left: 78px; top: 50px; width: 660px; height: 576px; }
+
+/* Transparent hit areas over the pixel-drawn buttons and slider. */
+.tv-btn {
+  position: absolute;
+  width: 48px;
+  height: 48px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.tv-btn[aria-disabled="true"] { cursor: default; }
+.tv-slider {
+  position: absolute;
+  left: 750px;
+  top: 69px;
+  width: 39px;
+  height: 531px;
+  cursor: ns-resize;
+}
+.tv-btn:focus { outline: none; }
+.tv-btn:focus-visible, .tv-slider:focus-visible { outline: 3px solid #ffe634; outline-offset: 3px; }
+.tv-slider:focus:not(:focus-visible) { outline: none; }
+.tv-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

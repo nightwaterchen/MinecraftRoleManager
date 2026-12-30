@@ -1,0 +1,6 @@
+{
+  "command": "export",
+  "world": "D:/存档/源世界",
+  "player": "~local_player",
+  "output": "D:/角色包/原角色.mcplayer"
+}

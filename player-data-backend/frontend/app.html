@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MC 跨存档角色管理器</title>
+<link rel="stylesheet" href="terrain.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="role.css">
+<link rel="stylesheet" href="gallery.css">
+</head>
+<body>
+<main class="tv-stage">
+  <section class="mc-window" id="picker" aria-label="选择存档">
+    <header class="mc-title"><span class="mc-title-text" data-text="选择存档"></span><span class="mc-title-sub"></span></header>
+    <div class="mc-body">
+      <ul class="mc-list" role="listbox" aria-label="存档列表"></ul>
+      <p class="mc-message" aria-live="polite"></p>
+    </div>
+    <footer class="mc-foot">
+      <span class="mc-slot mc-status"></span>
+      <button class="rm-btn" id="browse">打开存档</button>
+      <button class="rm-btn" id="open-role">角色包与预设</button>
+      <button type="button" class="mc-iconbtn mc-back" title="返回存档列表" aria-label="返回存档列表" hidden></button>
+      <button type="button" class="mc-iconbtn mc-refresh" title="重新查找存档" aria-label="重新查找存档"></button>
+    </footer>
+  </section>
+
+  <section id="gallery" aria-label="角色包与预设" hidden>
+    <header>
+      <button id="gallery-back">返回</button>
+      <h1>角色包与预设</h1>
+      <div class="gallery-actions"><button id="gallery-new">新建角色</button><button id="gallery-file">打开角色包</button></div>
+    </header>
+    <div id="gallery-stage" role="group" aria-label="选择人物">
+      <div id="gallery-people"></div>
+      <button id="gallery-prev" aria-label="上一个角色" title="上一个角色（←）"></button>
+      <button id="gallery-next" aria-label="下一个角色" title="下一个角色（→）"></button>
+    </div>
+    <div id="gallery-info">
+      <div aria-live="polite">
+        <strong id="gallery-name"></strong>
+        <small id="gallery-source"></small>
+      </div>
+      <button id="gallery-bag">查看背包</button>
+      <form id="gallery-save" hidden>
+        <input id="gallery-input" aria-label="预设名称" placeholder="为当前角色命名" maxlength="96" autocomplete="off">
+        <button type="submit">另存为预设</button>
+      </form>
+    </div>
+    <div id="gallery-position"></div>
+    <div id="gallery-status" role="status" hidden></div>
+  </section>
+
+  <section class="mc-window" id="role" aria-label="角色管理" hidden>
+    <header class="mc-title"><strong id="role-name"></strong><span id="role-source"></span></header>
+    <div class="mc-body">
+      <section class="rm-panel" id="role-character" aria-label="人物与装备">
+        <div class="rm-player"><strong class="rm-cut" id="player-name"></strong><small id="player-level"></small></div>
+        <div class="rm-gear">
+          <div id="role-armor" role="group" aria-label="护甲"></div>
+          <div class="rm-stage">
+            <canvas id="role-portrait" width="292" height="392" role="img" aria-label="人物外观" hidden></canvas>
+            <span id="skin-status">正在读取皮肤…</span>
+            <div id="role-offhand"></div>
+          </div>
+        </div>
+        <div class="rm-vital">生命<span id="player-health"></span></div>
+        <div class="rm-vital">饥饿<span id="player-food"></span></div>
+      </section>
+      <div class="rm-panel">
+        <nav class="rm-row" id="role-tabs" aria-label="角色数据">
+          <button class="rm-btn" data-tab="bag">背包</button>
+          <button class="rm-btn" data-tab="ender">末影箱</button>
+          <button class="rm-btn" data-tab="extras">饰品</button>
+          <button class="rm-btn" data-tab="status">状态</button>
+        </nav>
+        <div id="role-content"></div>
+      </div>
+      <aside class="rm-panel" id="role-detail" aria-label="选中物品"></aside>
+      <nav class="rm-row" id="role-tools" aria-label="角色工具">
+        <button class="rm-btn" id="presets">角色包与预设</button>
+        <button class="rm-btn" id="role-version">切换 Java 版本</button>
+        <button class="rm-btn" id="houses">地图打包</button>
+      </nav>
+      <aside class="rm-panel" id="vault" aria-label="跨世界仓库">
+        <div class="rm-row"><strong>跨世界仓库</strong><small id="vault-count"></small></div>
+        <input id="vault-search" type="search" aria-label="搜索仓库和房屋" placeholder="物品、房屋、ID 或来源世界">
+        <div id="vault-items" class="vault-grid" role="group" aria-label="仓库物品" tabindex="0"></div>
+        <div class="rm-row"><strong>房屋方块</strong><small id="vault-home-count"></small></div>
+        <div id="vault-homes" class="vault-grid" role="group" aria-label="房屋方块" tabindex="0"></div>
+        <div id="vault-summary">
+          <small id="vault-label" aria-live="polite"></small>
+          <button class="rm-item vault-trash" id="vault-trash" type="button" aria-label="删除物品" title="把物品拖到这里删除">删</button>
+        </div>
+        <button class="rm-btn" id="vault-take" disabled>取回背包</button>
+      </aside>
+    </div>
+    <footer class="mc-foot">
+      <button class="rm-btn" id="leave-role">返回</button>
+      <span id="role-status" role="status"></span>
+      <button class="rm-btn" id="save-role">导出角色包</button>
+      <button class="rm-btn rm-main" id="choose-target">选择目标玩家　›</button>
+    </footer>
+  </section>
+  <section class="mc-window" id="overview" aria-label="三维地图打包" hidden>
+    <header class="mc-title"><strong id="map-title">三维地图 · 打包房屋</strong><span id="map-world" class="rm-cut"></span></header>
+    <div class="mc-body">
+      <div class="map-view">
+        <canvas id="map-scene" width="801" height="801" tabindex="0" aria-label="三维地图，单击选房，左键拖动平移，右键旋转，滚轮缩放"></canvas>
+        <div id="map-grips" hidden></div>
+        <div id="map-brush" hidden></div>
+        <div id="map-tip" hidden></div>
+        <div id="map-state" role="status" hidden></div>
+      </div>
+      <section class="rm-panel">
+        <div id="map-navigation">
+          <strong>定位</strong>
+          <div class="rm-row"><button class="rm-btn" id="map-player">玩家</button><button class="rm-btn" id="map-spawn">重生点</button></div>
+          <div class="rm-row"><button class="rm-btn" id="map-out" aria-label="缩小">−</button><span id="map-scale">35%</span><button class="rm-btn" id="map-in" aria-label="放大">＋</button></div>
+          <hr>
+          <strong>点击建筑选房</strong>
+          <p>点屋顶、墙或地板，自动找出相连的建筑和室内空间。</p>
+          <p>拖动地图寻找房屋，降低剖面查看地下。</p>
+        </div>
+        <div id="map-selection" hidden>
+          <strong>编辑选区</strong>
+          <div class="rm-row" id="map-modes">
+            <button class="rm-btn" data-mode="pan">平移</button>
+            <button class="rm-btn" data-mode="add">补选</button>
+            <button class="rm-btn" data-mode="remove">剔除</button>
+          </div>
+          <div class="rm-row"><button class="rm-btn" id="map-reset">重新选房</button><button class="rm-btn" id="map-undo">撤销</button></div>
+          <hr>
+          <strong>房屋截面</strong>
+          <div id="map-bounds">
+            <div class="map-axis"><span>X</span><input id="map-min-x" type="number" aria-label="X 最小值">–<input id="map-max-x" type="number" aria-label="X 最大值"></div>
+            <div class="map-axis"><span>Z</span><input id="map-min-z" type="number" aria-label="Z 最小值">–<input id="map-max-z" type="number" aria-label="Z 最大值"></div>
+            <div class="map-axis"><span>Y</span><input id="map-min-y" type="number" aria-label="Y 最小值">–<input id="map-max-y" type="number" aria-label="Y 最大值"></div>
+          </div>
+        </div>
+        <div id="map-foundation" hidden>
+          <strong>地基平面</strong>
+          <p>点击地板，或调整下方的站立高度。</p>
+          <div class="rm-row"><button class="rm-btn" id="map-down" aria-label="降低地基">−</button><strong id="map-feet"></strong><button class="rm-btn" id="map-up" aria-label="抬高地基">＋</button></div>
+          <p>展开时，这一层对齐新世界里玩家的脚底。</p>
+        </div>
+        <label class="map-slice">剖面<input id="map-cut" type="range" aria-label="剖面高度"><output id="map-height" for="map-cut"></output></label>
+        <hr>
+        <div id="map-summary" hidden>
+          <strong id="map-size"></strong>
+          <p id="map-totals"></p>
+          <label><input id="map-restore" type="checkbox">恢复自然地形</label>
+          <p id="map-detail"></p>
+          <hr>
+          <label id="map-bag-label"><input id="map-bag" type="checkbox">保存后放进背包</label>
+        </div>
+        <p id="map-note"></p>
+      </section>
+    </div>
+    <footer class="mc-foot">
+      <button class="rm-btn" id="map-back">返回</button><span id="map-hint"></span>
+      <button class="rm-btn" id="map-tools" popovertarget="map-tool-list">地图工具</button>
+      <div id="map-tool-list" popover="auto">
+        <button class="rm-btn" data-tool="export">读取游戏内选区</button>
+        <button class="rm-btn" data-tool="open">打开房屋包</button>
+        <button class="rm-btn" data-tool="selector">给背包添加选区工具</button>
+      </div>
+      <button class="rm-btn rm-main" id="map-save">保存房屋包</button>
+    </footer>
+  </section>
+</main>
+<script src="terrain-palette.js"></script>
+<script src="terrain-light.js"></script>
+<script src="terrain-data.js"></script>
+<script src="terrain-surface.js"></script>
+<script src="tile-mesh.js"></script>
+<script src="map-tiles.js"></script>
+<script src="map-gl.js"></script>
+<script src="scene.js"></script>
+<script src="overview.js"></script>
+<dialog id="role-dialog" aria-labelledby="dialog-title">
+  <header class="rm-row"><strong id="dialog-title"></strong><button class="rm-btn" id="dismiss" aria-label="关闭对话框">×</button></header>
+  <div id="dialog-body"></div>
+  <div id="dialog-status" role="status" hidden></div>
+  <footer class="rm-row" id="dialog-actions"></footer>
+</dialog>
+<script src="portrait.js"></script>
+<script src="gallery.js"></script>
+<script src="role.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

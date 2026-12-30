@@ -1,0 +1,7 @@
+**/bin/
+**/obj/
+native/leveldb/
+native/build/
+dist/
+test-results/
+**/node_modules/

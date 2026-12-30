@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><AssemblyName>PlayerData.Backend</AssemblyName></PropertyGroup>
+  <ItemGroup><ProjectReference Include="../PlayerData.Core/PlayerData.Core.csproj" /></ItemGroup>
+</Project>

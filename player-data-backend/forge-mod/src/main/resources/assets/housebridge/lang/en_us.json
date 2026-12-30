@@ -1,0 +1,10 @@
+{
+  "item.housebridge.selector": "House Selection Tool",
+  "item.housebridge.deployer": "House Capsule",
+  "item.housebridge.deployer.named": "House Capsule · %s",
+  "item.housebridge.deployer.expanded": "House Capsule · %s (expanded · %s %s %s)",
+  "tooltip.housebridge.selector": "Right-click two corners; sneak + right-click opens the menu",
+  "tooltip.housebridge.deployer": "Right-click a block face to expand the house; the capsule is kept",
+  "tooltip.housebridge.expanded": "Expanded · %s (%s); sneak + right-click to pack it up",
+  "tooltip.housebridge.size": "Size %s×%s×%s"
+}

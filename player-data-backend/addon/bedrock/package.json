@@ -1,0 +1,7 @@
+{
+  "name": "housebridge-addon-validation",
+  "private": true,
+  "type": "module",
+  "scripts": { "check": "tsc --noEmit", "test": "node --experimental-vm-modules --test tests/*.test.js" },
+  "devDependencies": { "@minecraft/server": "2.6.0", "@minecraft/server-ui": "2.0.0", "typescript": "5.9.3" }
+}

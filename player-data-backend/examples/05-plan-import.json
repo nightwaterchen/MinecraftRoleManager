@@ -1,0 +1,7 @@
+{
+  "command": "plan-import",
+  "package": "D:/角色包/修改角色.mcplayer",
+  "target": "D:/存档/目标世界",
+  "player": "~local_player",
+  "options": {"mode":"replace", "sections":["inventory","equipment"]}
+}
