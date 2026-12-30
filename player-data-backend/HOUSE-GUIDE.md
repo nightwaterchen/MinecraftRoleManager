@@ -49,12 +49,12 @@
 ```json
 {
   "command":"house-export",
-  "world":"D:/MC/源世界",
+  "world":"<源世界路径>",
   "player":"~local_player",
   "name":"我的家",
   "selection":{"mode":"around-player","radius":12,"up":15,"down":5},
   "includeAir":true,
-  "output":"D:/搬家/我的家.mchouse"
+  "output":"<房屋包目录>/我的家.mchouse"
 }
 ```
 
@@ -75,7 +75,7 @@
 先给源世界副本安装选区工具：
 
 ```json
-{"command":"house-install-selector","target":"D:/MC/源世界","player":"~local_player","output":"D:/搬家/带选区工具.mcworld"}
+{"command":"house-install-selector","target":"<源世界路径>","player":"~local_player","output":"<输出目录>/带选区工具.mcworld"}
 ```
 
 双击新 `.mcworld` 导入游戏，世界行为包列表应启用 **HouseBridge 房屋搬家**。背包至少留一个空格。
@@ -86,13 +86,13 @@
 4. 用 `discover` 找到这次导入并玩过的实际世界目录，再列出选区：
 
 ```json
-{"command":"house-selections","world":"D:/MC/已保存选区的世界"}
+{"command":"house-selections","world":"<已保存选区的世界路径>"}
 ```
 
 将返回的完整选区 ID 填入请求：
 
 ```json
-{"command":"house-export-selection","world":"D:/MC/已保存选区的世界","selection":"housebridge:selection_0_实际编号","name":"我的家","output":"D:/搬家/我的家.mchouse"}
+{"command":"house-export-selection","world":"<已保存选区的世界路径>","selection":"housebridge:selection_0_实际编号","name":"我的家","output":"<房屋包目录>/我的家.mchouse"}
 ```
 
 游戏内保存的选区位于实际存档文件夹，不会自动回写最初导入的 `.mcworld` 文件。
@@ -102,13 +102,13 @@
 先检查导入计划：
 
 ```json
-{"command":"house-plan-import","package":"D:/搬家/我的家.mchouse","target":"D:/MC/目标世界","player":"~local_player"}
+{"command":"house-plan-import","package":"<房屋包目录>/我的家.mchouse","target":"<目标世界路径>","player":"~local_player"}
 ```
 
 确认计划后改用 `house-import`，加上输出：
 
 ```json
-{"command":"house-import","package":"D:/搬家/我的家.mchouse","target":"D:/MC/目标世界","player":"~local_player","output":"D:/搬家/已装入房屋.mcworld"}
+{"command":"house-import","package":"<房屋包目录>/我的家.mchouse","target":"<目标世界路径>","player":"~local_player","output":"<输出目录>/已装入房屋.mcworld"}
 ```
 
 基岩目标副本包含附加包、房屋结构和部署方块。只剩一格时优先给部署方块，还有空位时一并添加缺少的选区工具。可依次导入不同房屋，保留已有房屋目录。不会自动复制源世界的第三方模组包。
@@ -147,11 +147,11 @@
 **选区**：手持选区工具右键两个角，火焰粒子会显示边框。潜行右键打开菜单，有「保存当前选区 / 调整两角坐标 / 清除选区 / 收回时带上敌对生物：关/开」。保存选区时连实体一起存（敌对生物按那个开关）。保存后退出世界，再用下面两条命令列出选区、导出房屋包。Java 的选区 ID 形如 `housebridge:selection_20261014120000_123456`。
 
 ```json
-{"command":"house-selections","world":"D:/MC/已保存选区的世界"}
+{"command":"house-selections","world":"<已保存选区的世界路径>"}
 ```
 
 ```json
-{"command":"house-export-selection","world":"D:/MC/已保存选区的世界","selection":"housebridge:selection_实际编号","name":"我的家","output":"D:/搬家/我的家.mchouse"}
+{"command":"house-export-selection","world":"<已保存选区的世界路径>","selection":"housebridge:selection_实际编号","name":"我的家","output":"<房屋包目录>/我的家.mchouse"}
 ```
 
 **房屋胶囊：一键展开、一键收回**（不扣材料）。「房屋部署」物品就是一个胶囊，每个胶囊管自己那一座房子。
@@ -185,7 +185,7 @@ HouseBridge 0.3.1 会核对实体、载具和乘客是否全部生成。失败�
 ```json
 {
   "command":"house-suggest",
-  "world":"D:/MC/源世界",
+  "world":"<源世界路径>",
   "player":"~local_player",
   "selection":{"mode":"around-player","radius":24,"up":24,"down":10},
   "heuristic":{"minimumTileScore":8,"minimumBlocks":4,"emptyShells":2,"padding":1,"weights":{"minecraft:cobblestone":1.5,"minecraft:torch":0.1}}

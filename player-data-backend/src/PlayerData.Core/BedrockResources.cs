@@ -118,7 +118,8 @@ internal sealed class BedrockResources
             _ => key
         };
         var name = house ? "房屋部署" : names.GetValueOrDefault($"item.{key}.name") ?? names.GetValueOrDefault($"tile.{key}.name")
-            ?? names.GetValueOrDefault($"tile.{key}.{key}.name") ?? names.GetValueOrDefault($"item.{texture}.name") ?? id;
+            ?? names.GetValueOrDefault($"tile.{key}.{key}.name") ?? names.GetValueOrDefault($"item.{texture}.name")
+            ?? BedrockVersionCatalog.ItemName(key) ?? id;
         foreach (var path in new[] { $"textures/items/{key}.png", atlas.GetValueOrDefault(key), $"textures/blocks/{key}.png",
             $"textures/items/{texture}.png", $"textures/blocks/{texture}.png", atlas.GetValueOrDefault(texture) })
             if (path is not null && Read(path) is byte[] png) return ItemImages.Image(name, png, path);

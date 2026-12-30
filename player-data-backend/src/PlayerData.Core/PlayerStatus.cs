@@ -27,6 +27,16 @@ internal static class PlayerStatus
 
     private static readonly string[] BedrockVitals = ["minecraft:health", "minecraft:player.hunger", "minecraft:player.saturation", "minecraft:player.exhaustion"];
 
+    internal static NbtList NewBedrockAttributes()
+    {
+        // A preset supplies Current values only. Migration keeps the target's limits and modifiers.
+        float[] values = [20, 20, 5, 0];
+        var attributes = new NbtList("Attributes", NbtTagType.Compound);
+        for (var i = 0; i < BedrockVitals.Length; i++)
+            attributes.Add(new NbtCompound((string?)null) { new NbtString("Name", BedrockVitals[i]), new NbtFloat("Current", values[i]) });
+        return attributes;
+    }
+
     public static object Describe(NbtCompound player, WorldInfo world)
     {
         var bedrock = world.Edition == Edition.Bedrock;

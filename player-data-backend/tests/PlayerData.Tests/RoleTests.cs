@@ -317,5 +317,91 @@ internal static class RoleTests
             Check(NbtData.Text(NbtData.At(changed.Player, ["active_effects", "0", "id"])) == "mod:blessing" &&
                 NbtData.Number(NbtData.At(changed.Player, ["active_effects", "1", "duration"])) == 60, "lost custom effect or wrong time");
         });
+        test("Bedrock starter uses its own item IDs and keeps the exact world version on rejected edits", () =>
+        {
+            const string edition = "bedrock", name = "基岩开局";
+            string[] Items(string version) => Call(new { command = "vanilla-items", edition, version })
+                .GetProperty("items").EnumerateArray().Select(i => i.GetProperty("id").GetString()!).ToArray();
+            var ids = Items("1.26.45.1.0");
+            Check(ids.Contains("minecraft:empty_map") && !ids.Contains("minecraft:map") && ids.Contains("minecraft:shield") &&
+                ids.Contains("minecraft:mace") && !Items("1.20.0.0.0").Contains("minecraft:mace"), "wrong picker");
+            Check(ids.Distinct().Count() == ids.Length, "duplicate Bedrock ID");
+            Check(BedrockVersionCatalog.ItemName("empty_map") == "空地图", "missing localized fallback");
+            Call(new { command = "role-new", edition, name, version = "1.26.71.1.0" });
+            Call(new { command = "role-new", edition, name, version = "1.21.120.1.0" });
+            Reject("invalid_edition", new { command = "role-new", name, edition = "other", version = "1.20.1" });
+            foreach (var version in new[] { "unknown", "1.20.1", "1.21.120.0.-1", "1.21.120.0.0.0" })
+                Reject("unsupported_version", new { command = "role-new", name, edition, version });
+            Reject("unsupported_version", new { command = "role-convert", version = "1.20.1" });
+            var info = Call(new { command = "role-show" }).GetProperty("manifest").GetProperty("source");
+            Check(info.GetProperty("version").GetString() == "1.21.120.1.0" && info.GetProperty("edition").GetString() == edition, "draft lost");
+            var plan = Call(new { command = "role-plan", target = bedrock, player = "~local_player", options = new ImportOptions("replace", ["inventory"]) });
+            Check(plan.GetProperty("canApply").GetBoolean() && plan.ToString().Contains("1.21.120.1.0"), "revision conversion missing");
+            Call(new { command = "role-close" });
+        });
+        test("Blank Bedrock starter survives editing, saving, reopening and importing to a world copy", () =>
+        {
+            const string name = "基岩开局", player = "~local_player";
+            var before = Read(bedrock, player);
+            var created = Call(new { command = "role-new", edition = "bedrock", name, version = "1.21.120.0.0" });
+            Check(created.GetProperty("status").GetProperty("health").GetInt32() == 20 &&
+                created.GetProperty("status").GetProperty("food").GetInt32() == 20, "bad default vitals");
+            object Add(string container, int slot, string id, int count = 1) =>
+                new { command = "role-edit", op = "add", container, slot, resourceId = "minecraft:" + id, count };
+            Reject("invalid_count", Add("Inventory", 0, "diamond_sword", 2));
+            Reject("invalid_slot", Add("Armor", 0, "diamond_boots"));
+            Call(Add("Inventory", 0, "bread", 5));
+            Reject("invalid_count", new { command = "role-edit", op = "count", path, count = 65 });
+            Reject("invalid_slot", new { command = "vault-store", path = new[] { "Mainhand", "0" } });
+            var moved = Call(new { command = "role-edit", op = "move", path, slot = 1 });
+            var hand = moved.GetProperty("containers").EnumerateArray().Single(c => c.GetProperty("name").GetString() == "Mainhand");
+            Check(hand.GetProperty("items")[0].GetProperty("count").GetInt32() == 0, "stale mainhand after moving bread");
+            Call(new { command = "role-edit", op = "move", path = new[] { "Inventory", "1" }, slot = 0 });
+            Call(Add("Inventory", 35, "diamond_helmet"));
+            Call(new { command = "role-edit", op = "swap", path = new[] { "Inventory", "35" }, container = "Armor", slot = 0 });
+            Call(Add("Offhand", 0, "shield"));
+            Call(Add("EnderChestInventory", 26, "ender_pearl", 16));
+            Call(new { command = "role-edit", op = "vitals", health = 9, food = 4 });
+            Call(new { command = "role-edit", op = "effect", resourceId = "weakness", level = 2, seconds = 60 });
+            var file = Call(new { command = "preset-save", name }).GetProperty("output").GetString()!;
+            var pack = PackageStore.Load(file);
+            var p = pack.Player;
+            Check(p["UniqueID"] == null && p["UUID"] == null && p["DataVersion"] == null, "synthetic identity or Java version");
+            var withVitals = (NbtCompound)before.Clone();
+            NbtData.Set(withVitals, ["Attributes"], NbtTag.ParseSnbt("[{Name:\"minecraft:health\",Current:20f,Max:24f},{Name:\"minecraft:player.hunger\",Current:20f,Max:20f}]"));
+            var vitals = Migration.Prepare(pack, pack.Manifest.Source, withVitals, new ImportOptions("replace", ["vitals"]));
+            Check(vitals.Plan.CanApply && NbtData.At(vitals.Player, ["Attributes", "0", "Current"]) is NbtFloat { Value: 9 } &&
+                NbtData.At(vitals.Player, ["Attributes", "0", "Max"]) is NbtFloat { Value: 24 } &&
+                NbtData.At(vitals.Player, ["Attributes", "1", "Current"]) is NbtFloat { Value: 4 }, "lost target limits or preset vitals");
+            foreach (var (key, size) in new[] { ("Inventory", 36), ("EnderChestInventory", 27), ("Armor", 4), ("Offhand", 1), ("Mainhand", 1) })
+            {
+                var slots = (NbtList)p[key]!;
+                Check(slots.Count == size, key + " size");
+                for (var i = 0; i < size; i++)
+                {
+                    var slot = (NbtCompound)slots[i];
+                    Check(size > 4 ? NbtData.Number(slot["Slot"]) == i : slot["Slot"] == null, key + " slot");
+                    Check(slot["Name"] is NbtString && slot["Count"] is NbtByte && slot["Damage"] is NbtShort, key + " types");
+                }
+            }
+            Check(NbtData.Text(NbtData.At(p, ["Armor", "0", "Name"])) == "minecraft:diamond_helmet" &&
+                NbtData.Text(NbtData.At(p, ["Mainhand", "0", "Name"])) == "minecraft:bread" &&
+                NbtData.Number(NbtData.At(p, ["Mainhand", "0", "Count"])) == 5, "wrong equipment");
+            Call(new { command = "role-close" });
+            var reopened = Call(new { command = "role-open", preset = name });
+            Check(reopened.GetProperty("status").GetProperty("health").GetInt32() == 9 &&
+                reopened.GetProperty("status").GetProperty("food").GetInt32() == 4, "lost vitals");
+            var sections = new ImportOptions("replace", ["inventory", "equipment", "enderChest", "experience", "effects"]);
+            var plan = Call(new { command = "role-plan", target = bedrock, player, options = sections });
+            Check(plan.GetProperty("canApply").GetBoolean(), plan.ToString());
+            var output = Path.Combine(run, "bedrock-starter.mcworld");
+            Call(new { command = "role-import", target = bedrock, player, options = sections, output });
+            var result = Read(output, player);
+            foreach (var key in new[] { "Inventory", "EnderChestInventory", "Armor", "Offhand", "Mainhand", "PlayerLevel", "PlayerLevelProgress", "ActiveEffects" })
+                Check(NbtData.Equal(result[key], p[key]), "lost " + key);
+            foreach (var key in new[] { "UniqueID", "Pos", "UnknownMod" }) Check(NbtData.Equal(before[key], result[key]), key);
+            Check(NbtData.Equal(before, Read(bedrock, player)), "original player modified");
+            Call(new { command = "role-close" });
+        });
     }
 }

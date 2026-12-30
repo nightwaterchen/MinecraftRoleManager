@@ -81,9 +81,12 @@ internal static class VanillaRuleTests
             Check(oldLog["id"]!.StringValue == "minecraft:log2" && oldLog["Damage"]!.ShortValue == 1, "modern wood metadata");
             Reject("invalid_item", () => ConvertItem(Role("1.21.1", "mace", 1), "1.20.1"));
             Reject("invalid_count", () => ConvertItem(Role("1.20.1", "diamond_sword", 2), "1.21.1"));
-            Reject("item_format", () => ConvertItem(Role("1.12.2", "diamond_sword", 1, 53), "1.21.1"));
+            var worn = ConvertItem(Role("1.12.2", "diamond_sword", 1, 53), "1.21.1");
+            Check(NbtData.Number(NbtData.At(worn, ["components", "minecraft:damage"])) == 53, "legacy wear lost");
             var enchanted = Role("1.20.1", "diamond_sword", 1);
             ((NbtCompound)((NbtList)enchanted.Player["Inventory"]!)[0]).Add(new NbtCompound("tag") { new NbtInt("Damage", 53) });
+            Check(NbtData.Number(NbtData.At(ConvertItem(enchanted, "1.21.1"), ["components", "minecraft:damage"])) == 53, "wear lost");
+            ((NbtCompound)NbtData.At(enchanted.Player, ["Inventory", "0", "tag"])!).Add(new NbtString("unknown", "keep"));
             Reject("item_format", () => ConvertItem(enchanted, "1.21.1"));
         });
     }

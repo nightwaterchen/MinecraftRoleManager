@@ -16,18 +16,29 @@ public static class Migration
         var incompatible = new List<string>();
         var checks = new List<ContentCheck>();
         var origin = source.Manifest.Source;
-        if (origin.Edition != targetWorld.Edition) conflicts.Add("当前不支持 Java 与基岩版之间转换角色数据。");
-        if (origin.Edition == Edition.Java && (origin.DataVersion is null || targetWorld.DataVersion is null || origin.DataVersion != targetWorld.DataVersion))
-            conflicts.Add("源与目标 DataVersion 必须相同；跨版本转换尚未实现。");
+        var convert = !VanillaItems.SameFormat(origin, targetWorld);
+        if (convert && (options.CustomPaths?.Length > 0 ||
+            options.Sections.Any(x => x is not ("inventory" or "equipment" or "enderChest"))))
+            conflicts.Add("跨版本或跨平台只支持原版背包、装备与副手、末影箱。请取消其他分组。");
         if (targetWorld.Edition == Edition.Java && target["DataVersion"] is NbtInt playerVersion && playerVersion.Value != targetWorld.DataVersion)
             conflicts.Add("目标玩家记录尚未升级到当前世界版本，请先在对应游戏版本中正常进入并保存该玩家。");
-        if (origin.Edition == Edition.Bedrock && (origin.Version == "unknown" || origin.Version != targetWorld.Version))
-            conflicts.Add("源与目标基岩版存档的 lastOpenedWithVersion 必须一致。");
         if (options.Mode is not ("replace" or "merge")) conflicts.Add("mode 必须为 replace 或 merge。");
         if (options.Mode == "merge" && (options.Sections.Length != 1 || options.Sections[0] != "inventory" || options.CustomPaths?.Length > 0))
             conflicts.Add("补入空槽模式只支持 inventory；装备、经验及饰品需要单独选择替换模式。");
         if (options.Sections.Length == 0 && !(options.CustomPaths?.Length > 0)) conflicts.Add("必须明确选择导入内容。");
         if (conflicts.Count > 0) return Finish();
+        if (convert)
+        {
+            try
+            {
+                var notes = new List<string>();
+                source = VanillaItems.ForTarget(source, targetWorld, options.Sections, notes, conflicts);
+                if (conflicts.Count != 0) return Finish();
+                origin = source.Manifest.Source;
+                warnings.AddRange(notes);
+            }
+            catch (BackendException error) { conflicts.Add(error.Message); return Finish(); }
+        }
 
         foreach (var section in options.Sections.Distinct())
         {
@@ -63,7 +74,11 @@ public static class Migration
                 }
                 else if (section == "inventory")
                 {
-                    if (options.Mode == "merge") MergeBedrock();
+                    if (options.Mode == "merge")
+                    {
+                        MergeBedrock();
+                        if (convert) BedrockVersionCatalog.SyncMainhand(source.Manifest, result);
+                    }
                     else { CopyRequired(["Inventory"]); CopyOptional(["SelectedInventorySlot"]); CopyOptional(["Mainhand"]); }
                 }
                 else { CopyRequired(["Armor"]); CopyRequired(["Offhand"]); }
@@ -96,14 +111,14 @@ public static class Migration
                 CopyRequired(path);
                 warnings.Add("自定义路径需由调用者确认目标模组的语义兼容性：" + string.Join('/', path));
             }
-        if (snapshot is not null)
+        if (!convert && snapshot is not null)
         {
             var content = new HashSet<(string Kind, string Id)>();
             var install = PortableHouses.Transfer(source, snapshot, target, result, imported, conflicts, warnings, changes, content);
             checks.AddRange(CheckContent(snapshot, imported, content, options.AllowUnregistered, conflicts, warnings));
             if (apply && conflicts.Count == 0) install?.Invoke();
         }
-        if (options.Sections.Any(x => x is "inventory" or "equipment" or "enderChest" or "curios" or "trinkets") || options.CustomPaths?.Length > 0)
+        if (!convert && (options.Sections.Any(x => x is "inventory" or "equipment" or "enderChest" or "curios" or "trinkets") || options.CustomPaths?.Length > 0))
             warnings.Add(JavaItemData.Supported(origin) ? "请检查地图和精妙背包的引用核对结果，其他模组的世界数据需另行确认。"
                 : "地图和部分模组背包还依赖世界数据，角色包不能保证这些外部数据完整。");
         Diff(target, result, "", changes);
@@ -234,7 +249,7 @@ public static class Migration
     }
 
     private static int Slot(NbtCompound item) => item["Slot"] is NbtByte b ? b.Value : -1;
-    private static bool ValidJavaInventory(NbtList list)
+    internal static bool ValidJavaInventory(NbtList list)
     {
         var slots = list.OfType<NbtCompound>().Select(Slot).ToArray();
         return slots.Length == list.Count && slots.Distinct().Count() == slots.Length

@@ -165,87 +165,38 @@ internal static class JavaVersionCatalog
 
     internal static PlayerPackage Convert(PlayerPackage source, string version, out string[] warnings)
     {
-        if (!IsSupported(source.Manifest.Source)) throw new BackendException("unsupported_version", "只有已支持的 Java 角色才能切换版本。基岩版仍需使用同版本角色数据。 ");
+        if (!IsSupported(source.Manifest.Source)) throw new BackendException("unsupported_version", "只有已支持的 Java 角色才能切换 Java 版本。基岩版物品请通过迁移或仓库转换。");
         var target = Resolve(version);
         if (target.DataVersion == source.Manifest.Source.DataVersion) { warnings = source.ItemWarnings; return source; }
         if (source.Manifest.Houses is { Length: > 0 }) throw new BackendException("house_version", "带房屋的角色包不能直接跨版本切换，请先另存一个不带房屋的角色预设。 ");
         JavaItemData.EnsureConvertible(source);
         var player = (NbtCompound)source.Player.Clone();
         var notes = new List<string>();
-        var sourceVersion = all.Single(x => x.DataVersion == source.Manifest.Source.DataVersion).Version;
         var targetWorld = source.Manifest.Source with { Version = target.Version, DataVersion = target.DataVersion };
-        foreach (var list in ItemLists(player))
-            foreach (var item in list.OfType<NbtCompound>())
+        foreach (var key in new[] { "Inventory", "EnderItems" })
+        {
+            if (player[key] is not NbtList list) continue;
+            for (var i = 0; i < list.Count; i++)
             {
-                var id = NbtData.Text(item["id"] ?? item["Name"]);
-                if (string.IsNullOrWhiteSpace(id)) continue;
-                if (!id.StartsWith("minecraft:", StringComparison.Ordinal)) notes.Add($"{id} 是整合包物品，未做跨版本转换，已原样保留。");
-                else
+                if (list[i] is not NbtCompound item || NbtData.Text(item["id"]) is not string id)
+                    throw new BackendException("invalid_item", $"无法识别 {key} 内的物品。");
+                if (!id.StartsWith("minecraft:", StringComparison.Ordinal))
                 {
-                    var count = (int)(NbtData.Number(item["count"] ?? item["Count"]) ?? 1);
-                    var slot = (int)(NbtData.Number(item["Slot"]) ?? -1);
-                    ValidateItem(source.Manifest.Source, id, count, list.Name!, slot);
-                    if ((sourceVersion == "1.21.1" || target.Version == "1.21.1") &&
-                        (item["tag"] is NbtCompound { Count: > 0 } || item["components"] is NbtCompound { Count: > 0 }))
-                        throw new BackendException("item_format", $"{id} 带有当前无法转换的物品属性，请先在原版本暂存，再切换版本。");
-                    var originalId = id;
-                    var convertedId = Canonicalize(item, id, sourceVersion, target.Version);
-                    if (convertedId != id)
-                    {
-                        ((NbtString)(item["id"] ?? item["Name"])!).Value = convertedId;
-                        notes.Add($"{originalId} 已按目标版本转为 {convertedId}。");
-                        id = convertedId;
-                    }
-                    ValidateItem(targetWorld, id, count, list.Name!, slot);
-                    ConvertCount(item, count, target.DataVersion == 3955);
+                    notes.Add($"{id} 是整合包物品，未做跨版本转换，已原样保留。");
+                    continue;
                 }
+                var slot = (int)(NbtData.Number(item["Slot"]) ?? -1);
+                var converted = VanillaItems.ConvertStack(source.Manifest.Source, targetWorld, item, notes);
+                var count = (int)NbtData.Number(converted["count"] ?? converted["Count"])!.Value;
+                ValidateItem(source.Manifest.Source, id, count, key, slot);
+                ValidateItem(targetWorld, converted["id"]!.StringValue, count, key, slot);
+                if (item["Slot"] is { } index) converted.Add((NbtTag)index.Clone());
+                list[i] = converted;
             }
+        }
         NbtData.Set(player, ["DataVersion"], new NbtInt(target.DataVersion));
         var manifest = source.Manifest with { Source = targetWorld };
         warnings = notes.Distinct().ToArray();
         return source with { Manifest = manifest, Player = player, ItemWarnings = warnings };
-
-        static IEnumerable<NbtList> ItemLists(NbtCompound root)
-        {
-            foreach (var key in new[] { "Inventory", "Armor", "Offhand", "Mainhand", "EnderItems", "EnderChestInventory" })
-                if (root[key] is NbtList list) yield return list;
-        }
-        static void ConvertCount(NbtCompound item, int count, bool modern)
-        {
-            item.Remove("Count"); item.Remove("count");
-            item.Add(modern ? new NbtInt("count", count) : new NbtByte("Count", checked((byte)count)));
-        }
-
-        static string Canonicalize(NbtCompound item, string id, string sourceVersion, string targetVersion)
-        {
-            var damage = (int)(NbtData.Number(item["Damage"]) ?? 0);
-            const string old = "1.12.2";
-            if (sourceVersion == old)
-            {
-                var mapping = JavaVanillaRules.LegacyItems.FirstOrDefault(x => x.Id == id && (x.Durable || x.Damage == damage));
-                if (mapping is null) throw new BackendException("invalid_item", $"无法安全转换 {id} 的旧版数据值 {damage}。");
-                if (mapping.Durable && damage != 0)
-                    throw new BackendException("item_format", $"{id} 带有旧版耐久数据，请先在原版本暂存，再切换版本。");
-                item.Remove("Damage");
-                id = mapping.Modern;
-            }
-            if (targetVersion == old)
-            {
-                if (id == "minecraft:short_grass") id = "minecraft:grass";
-                var mapping = JavaVanillaRules.LegacyItems.FirstOrDefault(x => x.Modern == id);
-                if (mapping is null) throw new BackendException("invalid_item", $"{id} 无法转换到 Java {old}。");
-                if (mapping.Durable && item["tag"] is NbtCompound tag && tag["Damage"] is not null)
-                    throw new BackendException("item_format", $"{id} 带有耐久数据，无法直接转换到 Java {old}。");
-                if (!mapping.Durable)
-                {
-                    item.Remove("Damage");
-                    item.Add(new NbtShort("Damage", (short)mapping.Damage));
-                }
-                return mapping.Id;
-            }
-            if (targetVersion == "1.21.1" && id == "minecraft:grass") return "minecraft:short_grass";
-            if (targetVersion != "1.21.1" && id == "minecraft:short_grass") return "minecraft:grass";
-            return id;
-        }
     }
 }

@@ -56,7 +56,17 @@ internal sealed class RoleWorkspace(string? libraryRoot)
         return Path.Combine(library, vault ? "仓库" : "预设", name + (vault ? ".mcitem" : ".mcplayer"));
     }
 
-    private static IEnumerable<object> ListLibrary(string folder, string pattern = "*.mcplayer")
+    private static NbtCompound VaultStack(PlayerPackage saved, WorldInfo target)
+    {
+        if (saved.Player["Inventory"] is not NbtList { Count: 1 } list || list[0] is not NbtCompound stored || saved.Manifest.StoredItem is null)
+            throw new BackendException("invalid_item", "不是有效的仓库物品。");
+        if (VanillaItems.SameFormat(saved.Manifest.Source, target)) return (NbtCompound)stored.Clone();
+        if (saved.Manifest.Houses is { Length: > 0 } || saved.Manifest.ItemFiles is { Length: > 0 })
+            throw new BackendException("version_mismatch", "房屋、已填写地图和依赖世界数据的物品只能在原版本取回。");
+        return VanillaItems.ConvertStack(saved.Manifest.Source, target, stored);
+    }
+
+    private IEnumerable<object> ListLibrary(string folder, string pattern = "*.mcplayer")
     {
         if (!Directory.Exists(folder)) yield break;
         foreach (var file in Directory.EnumerateFiles(folder, pattern).OrderByDescending(File.GetLastWriteTimeUtc))
@@ -73,9 +83,20 @@ internal sealed class RoleWorkspace(string? libraryRoot)
                     JsonSerializer.Deserialize<PackageManifest>(stream, Json.Options);
                 if (manifest is not (PackageManifest { Source: not null } or HouseManifest { Source: not null, Bounds: not null }))
                     throw new InvalidDataException();
-                row = new { name, manifest, path = Path.GetFullPath(file), modified = File.GetLastWriteTimeUtc(file) };
+                object? conversion = null;
+                if (pattern == "*.mcitem" && current is not null && manifest is PackageManifest pack &&
+                    !VanillaItems.SameFormat(pack.Source, current.Manifest.Source))
+                {
+                    try
+                    {
+                        var item = VaultStack(PackageStore.ReadAppearance(file), current.Manifest.Source);
+                        conversion = new { id = NbtData.Text(item["id"] ?? item["Name"]), count = NbtData.Number(item["count"] ?? item["Count"]) };
+                    }
+                    catch (BackendException ex) { conversion = new { error = ex.Message }; }
+                }
+                row = new { name, manifest, path = Path.GetFullPath(file), modified = File.GetLastWriteTimeUtc(file), conversion };
             }
-            catch (Exception e) when (e is InvalidDataException or IOException or JsonException or UnauthorizedAccessException)
+            catch (Exception e) when (e is InvalidDataException or IOException or JsonException or UnauthorizedAccessException or NbtFormatException)
             { row = new { name, path = Path.GetFullPath(file), error = "无法读取该文件" }; }
             yield return row;
         }
@@ -155,6 +176,12 @@ internal sealed class RoleWorkspace(string? libraryRoot)
     public object Execute(string command, JsonElement request, Func<string, string> required)
     {
         string? shelved = null;
+        bool BedrockRequested() => (request.TryGetProperty("edition", out _) ? required("edition") : "java") switch
+        {
+            "java" => false,
+            "bedrock" => true,
+            _ => throw new BackendException("invalid_edition", "请选择 Java 版或基岩版。")
+        };
         switch (command)
         {
             case "role-close":
@@ -174,7 +201,9 @@ internal sealed class RoleWorkspace(string? libraryRoot)
                     homes = scope == "roles" ? [] : ListLibrary(HouseFolder, "*.mchouse").ToArray()
                 };
             case "vanilla-items":
-                return JavaVersionCatalog.Describe();
+                return BedrockRequested()
+                    ? BedrockVersionCatalog.Describe(request.TryGetProperty("version", out _) ? required("version") : null)
+                    : JavaVersionCatalog.Describe();
             case "vault-reorder":
                 return ReorderVault(required("source"), required("target"));
             case "vault-delete":
@@ -203,7 +232,9 @@ internal sealed class RoleWorkspace(string? libraryRoot)
                 current = pack; warnings = notes; sourcePath = path; preset = name;
                 break;
             case "role-new":
-                var blank = JavaVersionCatalog.Blank(required("name"), required("version"));
+                var blank = BedrockRequested()
+                    ? BedrockVersionCatalog.Blank(required("name"), required("version"))
+                    : JavaVersionCatalog.Blank(required("name"), required("version"));
                 Withdrawals.Restore();
                 current = blank;
                 sourcePath = preset = null;
@@ -270,6 +301,7 @@ internal sealed class RoleWorkspace(string? libraryRoot)
                         Houses = [.. (draft.Manifest.Houses ?? []).Concat(house.Manifest.Houses ?? []).DistinctBy(h => h.Key),
                             new(key, house.Manifest.Name, house.Manifest.IncludesAir, house.Manifest.StandingOffset)] } };
                 }
+                BedrockVersionCatalog.SyncMainhand(draft.Manifest, inventoryEdit);
                 current = PortableHouses.Filter(draft, inventoryEdit);
                 break;
             }
@@ -298,6 +330,7 @@ internal sealed class RoleWorkspace(string? libraryRoot)
         var player = (NbtCompound)pack.Player.Clone();
         var world = pack.Manifest.Source;
         var bedrock = world.Edition == Edition.Bedrock;
+        var bedrockPreset = bedrock && pack.Manifest.PlayerId == "preset";
         var modern = world.Edition == Edition.Java && world.DataVersion >= 3837;
         var op = command == "role-edit" ? edit.Op : command;
         if (op == "vitals") PlayerStatus.SetVitals(player, world, edit.Health, edit.Food);
@@ -305,6 +338,7 @@ internal sealed class RoleWorkspace(string? libraryRoot)
         else
         {
             var containers = Containers.Describe(player, world);
+            if (bedrock) containers = containers.Where(c => c.Name != "Mainhand").ToArray();
             var destName = edit.Container ?? "Inventory";
             var ender = bedrock ? "EnderChestInventory" : "EnderItems";
             var destinationView = containers.FirstOrDefault(c => c.Name == destName);
@@ -340,13 +374,14 @@ internal sealed class RoleWorkspace(string? libraryRoot)
             {
                 var file = LibraryFile(edit.Name ?? "", true);
                 var saved = PackageStore.Load(file);
-                var from = saved.Manifest.Source;
-                if (from.Edition != world.Edition || (bedrock ? from.Version != world.Version : from.DataVersion != world.DataVersion))
-                    throw new BackendException("version_mismatch", "仓库物品与当前角色的游戏版本不同。");
-                if (saved.Player["Inventory"] is not NbtList { Count: 1 } list || list[0] is not NbtCompound stored || saved.Manifest.StoredItem is null)
-                    throw new BackendException("invalid_item", "不是有效的仓库物品。");
+                item = VaultStack(saved, world);
+                if (!VanillaItems.SameFormat(saved.Manifest.Source, world))
+                {
+                    if (destName != "Inventory" && destName != ender && destName is not ("Armor" or "Offhand"))
+                        throw new BackendException("invalid_slot", "跨版物品请取回背包、装备栏或末影箱。");
+                    if (bedrock) VanillaItems.CheckBedrockSlot(world, item["Name"]!.StringValue, item["Count"]!.ByteValue, destName, edit.Slot ?? 0);
+                }
                 saved = PortableHouses.Filter(saved, saved.Player, requireComplete: true);
-                item = (NbtCompound)stored.Clone();
                 pack = JavaItemData.Merge(pack, [item, .. (saved.Structures?.Values.AsEnumerable() ?? []).SelectMany(JavaItemData.StructureRoots)], saved.ItemData);
                 if (saved.Manifest.Houses is { Length: > 0 } links)
                 {
@@ -414,7 +449,7 @@ internal sealed class RoleWorkspace(string? libraryRoot)
                 switch (op)
                 {
                     case "count":
-                        JavaVersionCatalog.ValidateItem(world, id, edit.Count!.Value, container.Name, fromSlot.Item2);
+                        ValidateItem(id, edit.Count!.Value, container.Name, fromSlot.Item2);
                         if (JavaItemData.Supported(world) && JavaItemData.IsBackpack(id) && edit.Count != 1)
                             throw new BackendException("invalid_count", "每格只能放一个模组背包。");
                         if (edit.Count != 1 && (container.Name == "Armor" || container.Name == "Inventory" && NbtData.Number(found["Slot"]) is >= 100 and <= 103))
@@ -472,9 +507,8 @@ internal sealed class RoleWorkspace(string? libraryRoot)
             {
                 if (bedrock)
                 {
-                    var empty = new NbtCompound((string?)null) { new NbtString("Name", ""), new NbtByte("Count", 0), new NbtShort("Damage", 0), new NbtByte("WasPickedUp", 0) };
-                    if (origin![index] is NbtCompound old && old["Slot"] is NbtByte previous) empty.Add(new NbtByte("Slot", previous.Value));
-                    origin[index] = empty;
+                    var previous = (origin![index] as NbtCompound)?["Slot"] as NbtByte;
+                    origin[index] = BedrockVersionCatalog.EmptySlot(previous?.Value);
                 }
                 else if (container!.Adapter.StartsWith("trinkets")) origin![index] = new NbtCompound((string?)null);
                 else origin!.RemoveAt(index);
@@ -489,16 +523,23 @@ internal sealed class RoleWorkspace(string? libraryRoot)
                 return -1;
             }
 
+            void ValidateItem(string id, int count, string destination, int slot)
+            {
+                if (!bedrock) JavaVersionCatalog.ValidateItem(world, id, count, destination, slot);
+                else if (bedrockPreset) BedrockVersionCatalog.ValidateItem(id, count, destination, slot);
+            }
+
             void ValidatePlacement(NbtCompound value, string destination, int slot)
             {
                 var count = (int)(NbtData.Number(value["count"] ?? value["Count"]) ?? 1);
                 var gear = !bedrock && destination == "Inventory" && (slot is >= 100 and <= 103 or 150);
-                if (slot < 0 || destination == "Inventory" && slot >= 36 && !gear || destination == ender && slot >= 27)
+                if (slot < 0 || destination == "Inventory" && slot >= 36 && !gear || destination == ender && slot >= 27 ||
+                    bedrock && (destination == "Armor" && slot >= 4 || destination == "Offhand" && slot >= 1))
                     throw new BackendException("invalid_slot", "目标格子超出物品栏范围。");
                 if ((destination == "Armor" || gear && slot != 150) && count != 1)
                     throw new BackendException("invalid_count", "护甲每格只能放一件。");
                 var id = NbtData.Text(value["id"] ?? value["Name"]);
-                if (id is not null) JavaVersionCatalog.ValidateItem(world, id, count, destination, slot);
+                if (id is not null) ValidateItem(id, count, destination, slot);
                 if (id?.StartsWith("housebridge:") == true && count != 1)
                     throw new BackendException("invalid_count", "房屋和选区工具只能单独存放。");
             }
@@ -512,11 +553,7 @@ internal sealed class RoleWorkspace(string? libraryRoot)
             NbtCompound EmptyFor(string destination, int slot)
             {
                 if (!bedrock) return new NbtCompound("");
-                var empty = new NbtCompound((string?)null) {
-                    new NbtString("Name", ""), new NbtByte("Count", 0), new NbtShort("Damage", 0), new NbtByte("WasPickedUp", 0)
-                };
-                if (destination != "Armor" && destination != "Offhand") empty.Add(new NbtByte("Slot", (byte)slot));
-                return empty;
+                return BedrockVersionCatalog.EmptySlot(destination is "Armor" or "Offhand" ? null : (byte)slot);
             }
 
             void SwapSlots(NbtList sourceList, int sourceIndex, string sourceName, int sourceSlot,
@@ -559,6 +596,8 @@ internal sealed class RoleWorkspace(string? libraryRoot)
                 }
             }
         }
+        if (bedrock && (fromSlot.Item1 == "Inventory" || toSlot.Item1 == "Inventory"))
+            BedrockVersionCatalog.SyncMainhand(pack.Manifest, player);
         var result = PortableHouses.Filter(pack, player);
         if (consumedVaultFile is not null)
             Withdrawals.Take(consumedVaultFile, toSlot, deposit, depositPath);

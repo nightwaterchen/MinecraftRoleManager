@@ -112,16 +112,21 @@ public sealed class WorldSnapshot : IDisposable
         catch (IOException) { throw new BackendException("world_in_use", "存档正在使用中，请退出该世界或关闭服务器后重试。"); }
     }
 
+    internal static (NbtCompound Level, WorldInfo Info) ReadBedrockLevel(byte[] bytes)
+    {
+        if (bytes.Length < 8 || BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(4, 4)) != bytes.Length - 8)
+            throw new BackendException("invalid_level", "基岩版 level.dat 头部或长度不正确。");
+        var metadata = NbtData.Read(bytes[8..], Edition.Bedrock, NbtCompression.None);
+        var version = metadata["lastOpenedWithVersion"] is NbtList list ? string.Join('.', list.Select(x => NbtData.Number(x))) : "unknown";
+        return (metadata, new WorldInfo(NbtData.Text(metadata["LevelName"]) ?? "未命名世界", Edition.Bedrock, version, null));
+    }
+
     private void Load()
     {
         var bytes = File.ReadAllBytes(Path.Combine(Root, "level.dat"));
         if (Directory.Exists(Path.Combine(Root, "db")))
         {
-            if (bytes.Length < 8 || BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(4, 4)) != bytes.Length - 8)
-                throw new BackendException("invalid_level", "基岩版 level.dat 头部或长度不正确。");
-            level = NbtData.Read(bytes[8..], Edition.Bedrock, NbtCompression.None);
-            var version = level["lastOpenedWithVersion"] is NbtList list ? string.Join('.', list.Select(x => NbtData.Number(x))) : "unknown";
-            Info = new WorldInfo(NbtData.Text(level["LevelName"]) ?? "未命名世界", Edition.Bedrock, version, null);
+            (level, Info) = ReadBedrockLevel(bytes);
             var header = new byte[8];
             foreach (var file in Directory.EnumerateFiles(Path.Combine(Root, "db")))
             {

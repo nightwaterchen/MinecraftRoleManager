@@ -81,7 +81,9 @@ public sealed class BackendService(string? libraryRoot = null) : IDisposable
                 importModes = new[] { "replace", "merge" },
                 sections = new[] { "inventory", "equipment", "enderChest", "experience", "vitals", "effects", "curios", "trinkets" },
                 javaPresetVersions = new[] { "1.12.2", "1.16.5", "1.18.2", "1.20.1", "1.21.1" },
-                crossVersionConversion = "vanilla-items-only", itemRegistryValidation = "saved-forge-registry",
+                bedrockPresetVersions = BedrockVersionCatalog.Versions,
+                crossVersionConversion = "vanilla-items-only", crossEditionItems = true, crossVersionVault = true,
+                crossVersionSections = new[] { "inventory", "equipment", "enderChest" }, itemRegistryValidation = "saved-forge-registry",
                 vanillaItemValidation = "version-stack-equipment", writesOriginalWorld = false,
                 presets = "local", backupTarget = true, houseDeployment = new { bedrock = "addon", java = "native-structure-command", javaVisualMod = "forge-1.20.1", portable = true, maximumSize = "64x256x64", ownershipDetection = "heuristic-only", standingPlane = true, indoorAir = true, terrainRestore = true }
             };
@@ -239,6 +241,11 @@ public sealed class BackendService(string? libraryRoot = null) : IDisposable
         };
         roots.AddRange(LauncherFolders());
         if (additionalRoots is not null) roots.AddRange(additionalRoots);
+        return DiscoverRoots(roots);
+    }
+
+    internal static object[] DiscoverRoots(IEnumerable<string> roots)
+    {
         var worlds = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
         foreach (var root in roots.Where(Directory.Exists).Select(Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase)) Walk(root, 0);
         return worlds.Values.ToArray();
@@ -251,10 +258,19 @@ public sealed class BackendService(string? libraryRoot = null) : IDisposable
             {
                 var name = Path.GetFileName(path);
                 var bedrock = Directory.Exists(Path.Combine(path, "db"));
+                string? version = null;
                 try
                 {
-                    if (bedrock && File.Exists(Path.Combine(path, "levelname.txt"))) name = File.ReadAllText(Path.Combine(path, "levelname.txt")).Trim();
-                    else if (!bedrock)
+                    if (bedrock)
+                    {
+                        var names = Path.Combine(path, "levelname.txt");
+                        if (File.Exists(names)) name = File.ReadAllText(names).Trim();
+                        // Populate the preset selector without opening or copying the world's database.
+                        var info = WorldSnapshot.ReadBedrockLevel(File.ReadAllBytes(Path.Combine(path, "level.dat"))).Info;
+                        version = info.Version;
+                        if (name == Path.GetFileName(path)) name = info.Name;
+                    }
+                    else
                     {
                         var metadata = NbtData.Read(File.ReadAllBytes(Path.Combine(path, "level.dat")), Edition.Java);
                         name = NbtData.Text(NbtData.At(metadata, ["Data", "LevelName"])) ?? name;
@@ -262,7 +278,7 @@ public sealed class BackendService(string? libraryRoot = null) : IDisposable
                 }
                 // A damaged or locked level.dat still marks a candidate world; one bad save must not fail the whole listing.
                 catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or fNbt.NbtFormatException or BackendException) { }
-                worlds[path] = new { path, edition = bedrock ? "bedrock" : "java", name };
+                worlds[path] = new { path, edition = bedrock ? "bedrock" : "java", name, version };
                 return;
             }
             try { foreach (var child in Directory.EnumerateDirectories(path)) Walk(child, depth + 1); }

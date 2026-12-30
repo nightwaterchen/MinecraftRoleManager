@@ -116,8 +116,10 @@
     if (!r.ok) { setStatus(errorText(r.error)); return; }
     const players = r.result.players || [];
     if (!players.length) { setStatus('这个存档里没有玩家数据'); return; }
-    w = { ...w, name: r.result.world.name, edition: r.result.world.edition };
-    if (!ui.worlds.some(old => old.path === w.path)) ui.worlds.unshift(w);
+    w = { ...w, ...r.result.world };
+    const index = ui.worlds.findIndex(old => old.path === w.path);
+    if (index < 0) ui.worlds.unshift(w);
+    else ui.worlds[index] = w;
     const open = player => window.AppMock ? openOverview(w, r.result.world, player) : roles.open(w, r.result.world, player);
     if (players.length === 1) return open(players[0]);
     ui.world = w;

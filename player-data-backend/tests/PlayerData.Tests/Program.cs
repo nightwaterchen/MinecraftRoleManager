@@ -186,11 +186,14 @@ Test("Bedrock merge uses empty slots without overwriting target items", () =>
     Check(NbtData.Text(NbtData.At(prepared.Player, ["Inventory", "0", "Name"])) == "minecraft:bread", "target item overwritten");
     Check(NbtData.Text(NbtData.At(prepared.Player, ["Inventory", "1", "Name"])) == "minecraft:diamond", "source item missing");
 });
-Test("Cross-edition import is refused", () =>
+Test("Cross-edition import converts vanilla items but cannot overwrite character state", () =>
 {
     var package = PackageStore.Load(bedrockPackage);
     var info = PackageStore.Load(packagePath).Manifest.Source;
-    Check(!Migration.Prepare(package, info, targetPlayer, new ImportOptions("replace", ["inventory"])).Plan.CanApply, "cross-edition accepted");
+    var ready = Migration.Prepare(package, info, targetPlayer, new ImportOptions("replace", ["inventory"]));
+    Check(ready.Plan.CanApply && ready.Plan.Slots!.Any(s => s.After?.Id == "minecraft:diamond"), "cross-edition inventory");
+    Check(!Migration.Prepare(package, info, targetPlayer, new ImportOptions("replace", ["inventory", "experience"])).Plan.CanApply, "cross-edition player data accepted");
+    Check(!Migration.Prepare(package, info, targetPlayer, new ImportOptions("replace", [], [["Pos"]])).Plan.CanApply, "cross-edition custom path accepted");
 });
 Test("Zip wrapper directory and traversal protection", () =>
 {
@@ -222,20 +225,25 @@ Test("Existing output is never overwritten", () =>
     Expect("output_exists", () => PackageStore.Save(PackageStore.Load(packagePath), packagePath));
     Check(before.SequenceEqual(File.ReadAllBytes(packagePath)), "package overwritten");
 });
-// Discovery also scans local launcher folders. Safety runs use only generated fixtures.
-if (!isolated) Test("Discovery finds worlds in caller-supplied roots", () =>
+// Test the same directory walker without probing any local launcher folders.
+Test("Discovery reads the full Bedrock preset version from level.dat without opening the database", () =>
 {
-    var text = JsonSerializer.Serialize(BackendService.Discover([run]), Json.Options);
-    Check(text.Contains("java-source") && text.Contains("bedrock-source"), "discovery missing worlds");
+    using var locked = File.Open(Path.Combine(bedrockSource, "db", "LOCK"), FileMode.Open, FileAccess.Read, FileShare.None);
+    var worlds = JsonSerializer.SerializeToElement(BackendService.DiscoverRoots([javaSource, bedrockSource]), Json.Options);
+    Check(worlds.GetArrayLength() == 2, "discovery missing worlds");
+    var found = worlds.EnumerateArray().Single(w => w.GetProperty("path").GetString() == bedrockSource);
+    Check(found.GetProperty("version").GetString() == "1.21.120.0.0", "missing Bedrock version");
 });
-if (!isolated) Test("Discovery lists a world with a corrupt level.dat instead of failing", () =>
+Test("Discovery lists a world with a corrupt level.dat instead of failing", () =>
 {
     var parent = Path.Combine(run, "discover-broken");
     Directory.CreateDirectory(Path.Combine(parent, "zero-filled")); Directory.CreateDirectory(Path.Combine(parent, "bad-gzip-body"));
     File.WriteAllBytes(Path.Combine(parent, "zero-filled", "level.dat"), new byte[64]);
     File.WriteAllBytes(Path.Combine(parent, "bad-gzip-body", "level.dat"), [0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff, 0xff, 0xff]);
-    var text = JsonSerializer.Serialize(BackendService.Discover([parent]), Json.Options);
-    Check(text.Contains("zero-filled") && text.Contains("bad-gzip-body"), "corrupt world missing from discovery");
+    Directory.CreateDirectory(Path.Combine(parent, "broken-bedrock", "db"));
+    File.WriteAllBytes(Path.Combine(parent, "broken-bedrock", "level.dat"), new byte[7]);
+    var text = JsonSerializer.Serialize(BackendService.DiscoverRoots([parent]), Json.Options);
+    Check(text.Contains("zero-filled") && text.Contains("bad-gzip-body") && text.Contains("broken-bedrock"), "corrupt world missing from discovery");
 });
 Test("Java read-only snapshot reads in place and refuses writes", () =>
 {
@@ -311,6 +319,9 @@ if (!isolated) AppearanceTests.Run(Test, run, javaSource, bedrockSource);
 ExternalItemTests.Run(Test, run, javaSource, javaTarget);
 VaultRecoveryTests.Run(Test, run, javaTarget);
 VanillaRuleTests.Run(Test, run);
+ItemIdTests.Run(Test);
+ItemTagTests.Run(Test);
+CrossItemTests.Run(Test, run, javaTarget, bedrockTarget);
 BackupTests.Run(Test, run, javaSource, javaTarget, bedrockSource);
 if (!isolated) WorldMapTests.Run(Test, run);
 File.WriteAllText(Path.Combine(run, "report.json"), JsonSerializer.Serialize(new { passed = results.Count - failed, failed, tests = results }, Json.Options));

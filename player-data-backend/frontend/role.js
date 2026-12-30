@@ -17,6 +17,10 @@ const RoleManager = (() => {
   const effects = { slowness:'缓慢', mining_fatigue:'挖掘疲劳', nausea:'反胃', blindness:'失明', hunger:'饥饿', weakness:'虚弱', poison:'中毒', wither:'凋零' };
   const effectLabel = e => effects[e.id] + ' ' + e.level + ' 级　' + (e.ticks === -1 ? '无限' : Math.ceil(e.ticks / 20) + ' 秒');
   const groups = { inventory:'背包与快捷栏', equipment:'装备与副手', enderChest:'末影箱', experience:'经验', vitals:'生命与饥饿', effects:'负面效果', trinkets:'Trinkets 饰品', curios:'Curios 饰品' };
+  const portableGroups = new Set(['inventory', 'equipment', 'enderChest']);
+  const conversionHint = '所选分组的原版物品会自动转换为目标版本。无法保留的物品会在预览中说明。';
+  const sameVersion = (a,b) => a.edition === b.edition && (a.edition === 'java'
+    ? a.dataVersion != null && a.dataVersion === b.dataVersion : a.version === b.version);
   const active = item => item?.id && item.id !== 'minecraft:air' && item.count !== 0;
   const textOf = value => {
     if (!value?.snbt) return '';
@@ -156,6 +160,7 @@ const RoleManager = (() => {
       gallery.close();
       if (args.package) gallery.remember(args.package,data.manifest);
       role = data; context = source; generation++; pictures = {}; appearance = equipped = null;
+      $('role-version').hidden = isBedrock();
       $('role-portrait').hidden = true;
       $('skin-status').textContent = '正在读取皮肤…'; $('skin-status').hidden = false;
       currentEffect = data.status.effects[0]?.id || 'slowness';
@@ -180,18 +185,63 @@ const RoleManager = (() => {
     }
 
     async function newRole() {
-      const versions = await send('vanilla-items');
+      vanillaCatalog ||= await send('vanilla-items');
+      const bedrock = await send('vanilla-items', { edition: 'bedrock' });
       const name = input('角色名称', '新建角色');
       name.maxLength = 96;
+      const edition = el('select');
+      edition.append(new Option('Java 版', 'java'), new Option('基岩版', 'bedrock'));
       const select = el('select');
-      for (const item of versions.versions) select.append(new Option(item.label, item.version));
-      select.value = '1.20.1';
-      modal('新建角色', note('创建一个只含原版数据的 Java 角色预设。物品可以在背包空格中从原版物品列表选择。'),
-        field('角色名称', name), field('Java 版本', select),
-        note('1.12.2、1.16.5、1.18.2 只转换原版背包、装备和末影箱。整合包物品会提前列出并原样保留。'));
+      const custom = input('完整版本号', '');
+      custom.placeholder = '例如 1.21.120.0.0';
+      const manual = field('完整版本', custom);
+      const hint = note('');
+      hint.id = 'new-role-version-hint';
+      hint.setAttribute('aria-live', 'polite');
+      select.setAttribute('aria-describedby', hint.id);
+      custom.setAttribute('aria-describedby', hint.id);
+      const pattern = new RegExp(bedrock.versionPattern);
+      const worlds = ui.worlds.filter(w => w.edition === 'bedrock' && pattern.test(w.version));
+      const detected = new Set(worlds.map(w => w.version));
+      const updateVersion = () => {
+        manual.hidden = select.value !== 'custom';
+        custom.required = !manual.hidden;
+        custom.removeAttribute('aria-invalid');
+        if (edition.value === 'java') {
+          hint.textContent = '原版物品可以跨版本和平台迁移。要带上模组物品或房屋，请选择与目标存档相同的版本。';
+          return;
+        }
+        const matches = worlds.filter(w => w.version === select.value);
+        hint.textContent = matches.length
+          ? '匹配本机存档「' + matches[0].name + '」' + (matches.length > 1 ? '等 ' + matches.length + ' 个世界' : '') + '。迁往其他版本时，兼容的原版物品会自动转换。'
+          : '支持基岩版 1.20、1.21 和 1.26 系列。请填写五段版本号，迁往其他版本时会检查物品兼容性。';
+      };
+      edition.onchange = () => {
+        select.replaceChildren();
+        if (edition.value === 'java') {
+          for (const item of vanillaCatalog.versions) select.append(new Option(item.label, item.version));
+          select.value = '1.20.1';
+        } else {
+          for (const v of new Set([...detected, ...bedrock.versions]))
+            select.append(new Option(v + (detected.has(v) ? '（本机存档）' : ''), v));
+          select.append(new Option('手动填写…', 'custom'));
+        }
+        updateVersion();
+      };
+      select.onchange = updateVersion;
+      custom.oninput = () => { if (custom.hasAttribute('aria-invalid')) updateVersion(); };
+      edition.onchange();
+      modal('新建角色', field('角色名称', name), field('游戏类型', edition), field('游戏版本', select), manual, hint);
       actions.append(button('取消', close), button('创建并编辑', async () => {
         const label = name.value.trim() || '新建角色';
-        const data = await send('role-new', { name: label, version: select.value });
+        const version = manual.hidden ? select.value : custom.value.trim();
+        if (!manual.hidden && !pattern.test(version)) {
+          custom.setAttribute('aria-invalid', 'true');
+          hint.textContent = '请填写 1.20、1.21 或 1.26 开头的完整五段版本号，例如 1.21.120.0.0。';
+          custom.focus();
+          return;
+        }
+        const data = await send('role-new', { name: label, edition: edition.value, version });
         await load({}, null, data);
       }, true));
       name.focus(); name.select();
@@ -299,7 +349,10 @@ const RoleManager = (() => {
         dragSource = null; moving = null;
         if (source.kind === 'vault') {
           if (!editable || source.entry.file) return;
-          run(() => update(item ? 'vault-swap' : 'vault-take', {name:source.entry.name, container:name, slot}, {name,slot}));
+          run(() => {
+            if (storedWarning(source.entry)) { chooseStored(source.entry); return; }
+            return update(item ? 'vault-swap' : 'vault-take', {name:source.entry.name, container:name, slot}, {name,slot});
+          });
           return;
         }
         if (source.name === name && source.slot === slot) return;
@@ -330,7 +383,7 @@ const RoleManager = (() => {
     }
     const bar = (text, sub = '') => { const line = el('div', text, 'rm-bar'); line.append(el('small', sub)); return line; };
     function renderPlayer() {
-      const player = context?.player || { id: role.manifest.playerId };
+      const player = context?.player || { id: role.manifest.playerId, name: role.manifest.playerId === 'preset' ? src().name : null };
       const display = playerLabel(player);
       $('player-name').textContent = player.name || (local(player.id) ? display : '玩家 ' + player.id.slice(0,8));
       $('player-name').title = display;
@@ -496,19 +549,24 @@ const RoleManager = (() => {
         button('存入仓库', () => update('vault-store', { path: item.path }, null))));
     }
     async function chooseVanilla(target) {
-      vanillaCatalog ||= await send('vanilla-items');
+      const catalog = isBedrock()
+        ? await send('vanilla-items', { edition: 'bedrock', version: src().version })
+        : (vanillaCatalog ||= await send('vanilla-items'));
+      const version = isBedrock() ? null : catalog.versions.find(v => v.dataVersion === src().dataVersion)?.version;
       const search = input('搜索原版物品', ''); search.type = 'search'; search.placeholder = '名称或 minecraft:item_id';
       const list = el('div', null, 'rm-vanilla-list');
       const draw = () => {
         const query = search.value.trim().toLowerCase();
-        const version = vanillaCatalog.versions.find(v => v.dataVersion === src().dataVersion)?.version;
-        const rows = vanillaCatalog.items.filter(item => item.versions.includes(version) &&
+        const rows = catalog.items.filter(item => (isBedrock() || item.versions.includes(version)) &&
           (!query || item.id.includes(query) || item.name.includes(query)));
-        list.replaceChildren(...rows.map(item => choice(item.name, item.id, () => { target.value = item.id; close(); target.focus(); })));
+        list.replaceChildren(...rows.map(item => choice(item.name, item.maxStack ? item.id + ' · 每格最多 ' + item.maxStack : item.id,
+          () => { target.value = item.id; close(); target.focus(); })));
         if (!rows.length) list.append(note('没有匹配的原版物品。'));
       };
       search.oninput = draw;
-      modal('选择原版物品', note('这里只显示原版物品。整合包物品请在目标整合包中确认后再用编号添加。'), search, list);
+      modal('选择原版物品', note(isBedrock()
+        ? '这里列出基岩版常用原版物品。其他物品请核对目标版本后手动填写编号。'
+        : '这里只显示原版物品。整合包物品请在目标整合包中确认后再用编号添加。'), search, list);
       actions.append(button('关闭', close)); draw(); search.focus();
     }
     async function switchVersion() {
@@ -518,7 +576,7 @@ const RoleManager = (() => {
       for (const item of catalog.versions) select.append(new Option(item.label, item.version));
       select.value = src().version;
       const ids = [...new Set(role.containers.flatMap(c => c.items.filter(active).map(i => i.id)).filter(id => !id.startsWith('minecraft:')))].sort();
-      const notes = [note('转换原版物品编号和数量格式。携带房屋、已填写地图或有存档数据的模组背包时，请先将它们存入原版本仓库。')];
+      const notes = [note('转换原版物品编号、数量和兼容的物品属性。请先将房屋、已填写地图和依赖世界数据的模组背包存入原版本仓库。')];
       if (ids.length) notes.push(el('p', '检测到整合包物品，转换时会原样保留并在结果中再次提醒：' + ids.join('、'), 'rm-alert'));
       modal('切换 Java 版本', ...notes, field('目标版本', select));
       actions.append(button('取消', close), button('转换并保留草稿', async () => {
@@ -582,6 +640,17 @@ const RoleManager = (() => {
       vaultLabel.replaceChildren(...[first,second].filter(Boolean).map(s => el('span',s)));
       vaultLabel.title = [first,second].filter(Boolean).join('\n');
     }
+    function storedWarning(entry) {
+      if (entry.error) return entry.error;
+      const matches = sameVersion(entry.manifest.source, src());
+      if (entry.home) {
+        if (!matches) return '房屋版本不匹配';
+        return entry.file && !canCarry() && !context ? '请从目标存档打开背包' : '';
+      }
+      return entry.conversion?.error || (entry.conversion?.id || matches ? '' : '物品版本不匹配');
+    }
+    const storedConversion = entry => entry.conversion?.id && !entry.conversion.error
+      ? '取回时转换为 ' + entry.conversion.id + ' × ' + entry.conversion.count : '';
     function chooseStored(entry) {
       highlighted = entry;
       for (const b of $('vault').querySelectorAll('button[data-path]'))
@@ -595,18 +664,18 @@ const RoleManager = (() => {
       if (entry.error) { vaultInfo(entry.name,entry.error,true); return; }
       const m = entry.manifest, from = m.source;
       const native = entry.file && !canCarry();
-      const matches = from.edition === src().edition && (isBedrock() ? from.version===src().version : from.dataVersion===src().dataVersion);
       const full = container('Inventory')?.items.filter(i=>active(i) && i.slot>=0 && i.slot<36).length>=36;
       const carried = entry.file && role.manifest.houses?.some(h=>h.key==='h'+m.id);
-      const warn = !matches ? '版本不匹配' : native && !context ? '请从目标存档打开背包' : '';
+      const warn = storedWarning(entry);
       vaultTake.disabled = !!warn || (!native && (full || !!carried));
       vaultTake.textContent = native ? '导入世界副本' : carried ? '已在背包' : full ? '背包已满' : '取回背包';
       const text = version(from) + ' · ' + from.name;
-      vaultInfo(entry.label, warn ? warn + ' · ' + text : text, !!warn);
+      vaultInfo(entry.label, warn || storedConversion(entry) || text, !!warn);
       vaultLabel.title = entry.description;
     }
     async function takeStored(entry, target = null) {
-      if (!entry || entry.error) return;
+      if (!entry) return;
+      if (storedWarning(entry)) { chooseStored(entry); return; }
       if (entry.file) {
         if (canCarry()) return attachHouse(entry.path);
         return nativeHouse(entry.path);
@@ -704,7 +773,7 @@ const RoleManager = (() => {
         const m = entry.manifest, item = m?.storedItem;
         entry.home = !!entry.file || (m?.houses?.length && (item?.id==='housebridge:deployer' || item?.id.startsWith('housebridge:h')));
         if (!(entry.file || item?.id) || !m?.source) entry.error = '无法读取该文件';
-        entry.art = entry.home ? 'housebridge:deployer' : item?.id;
+        entry.art = entry.home ? 'housebridge:deployer' : entry.conversion?.id || item?.id;
       }
       await loadImages(entries.filter(e=>e.art).map(e=>({id:e.art})));
       if (now !== generation || request !== vaultRequest) return;
@@ -715,7 +784,7 @@ const RoleManager = (() => {
         entry.label = entry.error ? entry.name : (name || '房屋方块') + (entry.count>1 ? ' × '+entry.count : '');
         const origin = m?.source ? version(m.source)+' · '+m.source.name : '';
         const size = entry.file && m?.bounds ? ['x','y','z'].map(a => m.bounds.max[a]-m.bounds.min[a]+1).join(' × ')+' 格' : '';
-        entry.description = [entry.label,i?.id,size,origin,attachmentText(m?.itemFiles),entry.error].filter(Boolean).join('\n');
+        entry.description = [entry.label,i?.id,size,origin,attachmentText(m?.itemFiles),storedWarning(entry) || storedConversion(entry)].filter(Boolean).join('\n');
         entry.search = entry.description.toLowerCase();
       }
       library = entries.sort((a,b)=>b.modified.localeCompare(a.modified));
@@ -840,11 +909,7 @@ const RoleManager = (() => {
     function chooseTarget() {
       modal('选择目标存档');
       const worlds = [...ui.worlds].sort((a,b) => Number(b.edition === src().edition) - Number(a.edition === src().edition));
-      for (const w of worlds) {
-        const b = choice(packOf(w) + ' · ' + w.name, w.path, () => choosePlayer(w));
-        b.disabled = w.edition !== src().edition;
-        body.append(b);
-      }
+      for (const w of worlds) body.append(choice(packOf(w) + ' · ' + w.name, w.path, () => choosePlayer(w)));
       actions.append(button('手动打开存档', () => browse(choosePlayer)));
     }
     async function choosePlayer(w) {
@@ -853,11 +918,11 @@ const RoleManager = (() => {
       const r = await send('inspect', {world:w.path});
       w = { ...w, ...r.world };
       body.replaceChildren(el('p', packOf(w) + ' · ' + w.name + '　' + version(w)), note(w.path));
-      if (w.edition !== src().edition) { body.append(note('不支持在 Java 版与基岩版之间迁移。')); return; }
       if (!r.players.length) body.append(note('没有找到目标玩家。请先在游戏里进入一次这个世界。'));
       for (const p of r.players) body.append(choice(playerLabel(p), local(p.id) ? p.uuid || p.id : p.location, () => selectGroups(w,p)));
     }
     function selectGroups(w,p,previous) {
+      const converting = !sameVersion(src(), w);
       const heading = el('p', origin() + '　→　' + packOf(w) + ' · ' + w.name);
       modal('选择迁移内容', heading, note('目标玩家　' + playerLabel(p) + '　' + version(w)));
       const mode = el('select');
@@ -872,8 +937,8 @@ const RoleManager = (() => {
         curios: role.containers.some(c => c.adapter.startsWith('curios')), trinkets: role.containers.some(c => c.adapter.startsWith('trinkets'))
       };
       for (const [key,label] of Object.entries(groups)) {
-        if (!has[key]) continue;
-        const on = previous ? previous.sections.includes(key) : key === 'inventory' || key === 'equipment' || changed.has(key);
+        if (!has[key] || (converting && !portableGroups.has(key))) continue;
+        const on = previous ? previous.sections.includes(key) : key === 'inventory' || (!converting && (key === 'equipment' || changed.has(key)));
         const {box,wrap} = check(label,on); fields.append(wrap); boxes[key] = box;
       }
       const explanation = note('');
@@ -889,10 +954,14 @@ const RoleManager = (() => {
       };
       mode.onchange = modes; modes();
       body.append(field('导入方式',mode), fields, explanation);
-      const carried = new Set(role.containers.flatMap(c => c.items.filter(i => active(i) && i.contents).map(i => groups[sectionFor(c.name,i.slot)])));
-      if (carried.size) body.append(note('背包内容和地图随所在分组迁移。请勾选需要带走的分组（' + [...carried].join('、') + '）。'));
-      if (role.manifest.houses?.length) body.append(note('草稿携带 ' + role.manifest.houses.length + ' 座房屋。请一并勾选胶囊所在的分组。'));
-      if (has.effects) body.append(note('只调整草稿内列出的负面效果与本次明确移除的效果，其他状态保留。'));
+      if (converting) {
+        body.append(note('跨版本迁移可选背包与快捷栏、装备与副手、末影箱。' + conversionHint));
+      } else {
+        const carried = new Set(role.containers.flatMap(c => c.items.filter(i => active(i) && i.contents).map(i => groups[sectionFor(c.name,i.slot)])));
+        if (carried.size) body.append(note('背包内容和地图随所在分组迁移。请勾选需要带走的分组（' + [...carried].join('、') + '）。'));
+        if (role.manifest.houses?.length) body.append(note('草稿携带 ' + role.manifest.houses.length + ' 座房屋。请一并勾选胶囊所在的分组。'));
+        if (has.effects) body.append(note('只调整草稿内列出的负面效果与本次明确移除的效果，其他状态保留。'));
+      }
       actions.append(button('返回', () => choosePlayer(w)), button('检查兼容性和差异', async () => {
         const sections = Object.keys(boxes).filter(k => boxes[k].checked);
         if (!sections.length) { status('请勾选至少一项。',true); return; }
@@ -947,6 +1016,7 @@ const RoleManager = (() => {
         });
         body.append(wrap,note(options.backupTarget ? '保存替换前的完整角色。可从「角色包与预设」打开备份。' : '不另存角色包。原世界仍保留。'));
       }
+      if (!sameVersion(src(), w)) body.append(note(conversionHint));
       body.append(...plan.conflicts.map(t => el('p',t,'rm-alert')));
       if (batch.length > 1) body.append(button('批量暂存 ' + batch.length + ' 组',() => {
         modal('确认暂存清单',note('以下物品的饰品栏不匹配，或含目标未登记的物品。背包和胶囊会连同内含物品整件暂存。只从草稿移出，原存档不变。'));

@@ -24,7 +24,7 @@
 
 ## 兼容范围
 
-**开发版**支持原版物品跨版本迁移，也支持在 Java 版与基岩版之间双向迁移。跨世界仓库在取回和交换物品时也会自动转换。详见[支持的版本和物品](https://github.com/nightwaterchen/MinecraftRoleManager/blob/main/player-data-backend/README.md#跨版本和跨平台传递原版物品)。
+**开发版**支持原版物品跨版本迁移，也支持在 Java 版与基岩版之间双向迁移。跨世界仓库在取回和交换物品时也会自动转换。详见[支持的版本和物品](player-data-backend/README.md#跨版本和跨平台传递原版物品)。
 
 ### 1.0 下载版
 
