@@ -5,7 +5,7 @@
 
 它可以把你的家打包成一个建筑方块放进背包，带到新世界里直接展开；你也可以提前准备几个初始存档跳过重复开荒，或者给自己加点 debuff 来一局困难开局。
 
-![房屋打包与角色迁移演示](player-data-backend/docs/mc-demo.gif)
+<a href="player-data-backend/docs/mc-demo.gif?raw=true"><picture><source type="image/webp" srcset="player-data-backend/docs/mc-demo.webp"><img src="player-data-backend/docs/mc-demo.gif" alt="房屋打包与角色迁移演示" width="800"></picture></a>
 
 工具在 **Windows x64** 上运行，导入时会生成新副本并保留原存档。
 
